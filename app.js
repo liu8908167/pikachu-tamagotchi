@@ -5,13 +5,13 @@
 const SAVE_KEY = 'pikachu_cozy_tamagotchi_v1';
 
 const SPRITES = {
-  idle: 'assets/pika-idle.png?v=7',
-  walk: 'assets/pika-walk.png?v=7',
-  walk2: 'assets/pika-walk-2.png?v=7',
-  walkFront: 'assets/pika-walk-front.png?v=7',
-  walkBack: 'assets/pika-walk-back.png?v=7',
-  happy: 'assets/pika-happy.png?v=7',
-  sleep: 'assets/pika-sleep.png?v=7'
+  idle: 'assets/pika-idle.png?v=8',
+  walk: 'assets/pika-walk.png?v=8',
+  walk2: 'assets/pika-walk-2.png?v=8',
+  walkFront: 'assets/pika-walk-front.png?v=8',
+  walkBack: 'assets/pika-walk-back.png?v=8',
+  happy: 'assets/pika-happy.png?v=8',
+  sleep: 'assets/pika-sleep.png?v=8'
 };
 
 // Preload all sprites into browser memory for zero-flicker frame alternation
