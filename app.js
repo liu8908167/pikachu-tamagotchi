@@ -11,7 +11,7 @@ const SPRITES = {
   walkFront: 'assets/pika-walk-front.png?v=8',
   walkBack: 'assets/pika-walk-back.png?v=8',
   happy: 'assets/pika-happy.png?v=8',
-  sleep: 'assets/pika-sleep.png?v=8'
+  sleep: 'assets/pika-sleep.png?v=9'
 };
 
 // Preload all sprites into browser memory for zero-flicker frame alternation
@@ -25,6 +25,8 @@ const preloadedSprites = Object.values(SPRITES).map((url) => {
 const TABLE_SPLIT_Y = 69.5;
 const AISLE_LEFT = { x: 22, y: 71 };
 const AISLE_RIGHT = { x: 80, y: 71 };
+const BED_ENTRY = { x: 61, y: 58.5 };
+const BED_TUCK = { x: 71.5, y: 48.6 };
 
 const ROOM_POIS = {
   desk: { x: 49.5, y: 63.8, label: '矮桌筆電', thought: '💻 看看筆電', face: 1, stayMs: 5200 },
@@ -34,7 +36,7 @@ const ROOM_POIS = {
   front_pillow: { x: 21, y: 82, label: '前方軟抱枕', thought: '🛋️ 抱枕好軟', face: 1, stayMs: 5000 },
   rug_front: { x: 55, y: 85, label: '客廳地毯', thought: '👋 陪我玩嘛！', face: 1, stayMs: 5000 },
   rug_right: { x: 77, y: 84, label: '右前榻榻米', thought: '⚡ 伸展一下！', face: -1, stayMs: 4600 },
-  bed: { x: 79, y: 54.5, label: '皮卡丘小床', thought: '🛏️ 軟綿綿的床', face: -1, stayMs: 5500 }
+  bed: { x: BED_ENTRY.x, y: BED_ENTRY.y, label: '皮卡丘小床', thought: '🛏️ 軟綿綿的被子', face: 1, stayMs: 5500 }
 };
 
 /* ---------- Static Catalogs ---------- */
@@ -582,8 +584,8 @@ const els = {
    2.5D LIVING AUTONOMOUS PIKACHU ENGINE (Real Movement, Routing & Brain!)
    ========================================================================== */
 const actor = {
-  x: state.isSleeping ? ROOM_POIS.bed.x : ROOM_POIS.desk.x,
-  y: state.isSleeping ? ROOM_POIS.bed.y : ROOM_POIS.desk.y,
+  x: state.isSleeping ? BED_TUCK.x : ROOM_POIS.desk.x,
+  y: state.isSleeping ? BED_TUCK.y : ROOM_POIS.desk.y,
   facing: 1, // 1 = right, -1 = left
   moveDir: 'side', // 'side' | 'front' (toward camera) | 'back' (away from camera)
   pose: state.isSleeping ? 'sleep' : 'idle',
@@ -692,6 +694,28 @@ function sendPikachuTo(poiKey, customThought = '', onArrive = null) {
   });
 }
 
+function tuckPikachuIntoBed() {
+  actor.x = BED_TUCK.x;
+  actor.y = BED_TUCK.y;
+  actor.path = [];
+  actor.facing = -1;
+  state.isSleeping = true;
+  setActorPose('sleep');
+  els.roomStage.classList.add('pika-in-bed');
+}
+
+function hopPikachuOutOfBed() {
+  const wasInBed = actor.pose === 'sleep' || actor.y < 55;
+  state.isSleeping = false;
+  els.roomStage.classList.remove('pika-in-bed');
+  if (wasInBed) {
+    actor.x = BED_ENTRY.x;
+    actor.y = BED_ENTRY.y;
+    actor.facing = -1;
+    setActorPose('idle', 'side');
+  }
+}
+
 /* Autonomous Pet Decision Brain — runs naturally on its own! */
 function runAutonomousBrain(now) {
   if (state.outingEndAt > now) return;
@@ -702,7 +726,7 @@ function runAutonomousBrain(now) {
   if (state.snacks.length > 0) {
     const snack = state.snacks[0];
     if (state.isSleeping) {
-      state.isSleeping = false;
+      hopPikachuOutOfBed();
       renderAll();
     }
     actor.targetSnackId = snack.id;
@@ -715,21 +739,28 @@ function runAutonomousBrain(now) {
     return;
   }
 
-  // Priority 2: Sleep Mode or Very Tired -> Walk onto the bed and curl up!
+  // Priority 2: Sleep Mode or Very Tired -> Walk to bedside and tuck under the quilt!
   if (state.isSleeping || (!state.isSleeping && state.energy <= 22 && state.timeSpeed > 0)) {
-    const distBed = Math.hypot(actor.x - ROOM_POIS.bed.x, actor.y - ROOM_POIS.bed.y);
-    if (distBed > 4) {
+    const isAlreadyTucked = Math.hypot(actor.x - BED_TUCK.x, actor.y - BED_TUCK.y) < 2.5 && actor.pose === 'sleep';
+    if (isAlreadyTucked) {
       if (!state.isSleeping) {
-        addDiary('皮卡丘太累了，自己慢慢走到床上縮成一團補眠。');
-        setDialogue('皮卡丘', '自己去睡覺囉', '皮卡……好睏喔，我先去右邊床上縮成一團小睡一下……');
+        state.isSleeping = true;
+        saveState();
+        renderAll();
       }
-      walkToCoords(ROOM_POIS.bed.x, ROOM_POIS.bed.y, {
+      return;
+    }
+    const distBedEntry = Math.hypot(actor.x - BED_ENTRY.x, actor.y - BED_ENTRY.y);
+    if (distBedEntry > 4) {
+      if (!state.isSleeping) {
+        addDiary('皮卡丘太累了，自己慢慢走到床邊鑽進被子裡補眠。');
+        setDialogue('皮卡丘', '自己去睡覺囉', '皮卡……好睏喔，我先去右邊鑽進被子裡小睡一下……');
+      }
+      walkToCoords(BED_ENTRY.x, BED_ENTRY.y, {
         speed: 12,
-        thought: '💤 去床上睡覺…',
+        thought: '💤 去鑽被窩睡覺…',
         onArrive: () => {
-          state.isSleeping = true;
-          actor.facing = -1;
-          setActorPose('sleep');
+          tuckPikachuIntoBed();
           unlockMemory(state, 'good_night');
           SoundFX.sleep();
           saveState();
@@ -737,12 +768,9 @@ function runAutonomousBrain(now) {
         }
       });
     } else {
-      if (!state.isSleeping) {
-        state.isSleeping = true;
-        saveState();
-        renderAll();
-      }
-      setActorPose('sleep');
+      tuckPikachuIntoBed();
+      saveState();
+      renderAll();
     }
     return;
   }
@@ -852,7 +880,8 @@ function actorFrame(ts) {
   }
 
   // Apply 2.5D position, depth scaling, directional walking gait & horizontal facing
-  const perspectiveScale = clamp(0.76 + ((actor.y - 54) / 36) * 0.36, 0.74, 1.15);
+  const isSleepingPose = actor.pose === 'sleep';
+  const perspectiveScale = isSleepingPose ? 1 : clamp(0.76 + ((actor.y - 54) / 36) * 0.36, 0.74, 1.15);
   const isWalking = actor.pose === 'walk';
   const stepSin = Math.sin(actor.walkPhase);
   const hopY = isWalking ? -Math.abs(stepSin) * (actor.moveDir === 'front' ? 6.5 : 8) : 0;
@@ -896,10 +925,11 @@ function actorFrame(ts) {
   }
 
   // Dynamic 2.5D Z-Depth sorting using exact diagonal table front edge!
-  const isBehindTable = isPointBehindTable(actor.x, actor.y);
+  const isBehindTable = isSleepingPose || isPointBehindTable(actor.x, actor.y);
   els.pikachuActor.classList.toggle('depth-back', isBehindTable);
   els.pikachuActor.classList.toggle('depth-front', !isBehindTable);
   els.pikachuActor.classList.toggle('is-hidden-outing', state.outingEndAt > now);
+  els.roomStage.classList.toggle('pika-in-bed', isSleepingPose);
 
   // Thought bubble visibility
   if (actor.thoughtText && now < actor.thoughtUntil && !state.isSleeping && state.outingEndAt <= now) {
@@ -948,7 +978,7 @@ function handleFloorTap(evt) {
 
   // Wake Pikachu softly if sleeping and user calls him
   if (state.isSleeping) {
-    state.isSleeping = false;
+    hopPikachuOutOfBed();
     renderAll();
   }
 
@@ -991,7 +1021,7 @@ function dropSnackInRoom(foodObj) {
     y: spot.y + (Math.random() * 3 - 1.5)
   };
   state.snacks.push(snack);
-  state.isSleeping = false;
+  if (state.isSleeping) hopPikachuOutOfBed();
   actor.path = []; // interrupt idle walk so brain chases snack immediately!
   actor.nextThinkAt = 0;
   SoundFX.tap();
@@ -1322,33 +1352,31 @@ function setSleepMode(asleep, showMsg = true) {
   }
   if (asleep) {
     collapseDock();
-    // Walk Pikachu naturally onto the right-side bed, THEN turn off lights & curl up!
+    // Walk Pikachu naturally to the bedside, THEN tuck under the quilt & turn off lights!
     if (showMsg) {
-      setDialogue('皮卡丘', '準備去睡覺', '皮卡……好喔，我這就自己走去右邊的床上縮成一團睡覺！');
+      setDialogue('皮卡丘', '準備去睡覺', '皮卡……好喔，我這就去右邊鑽進被子裡睡覺！');
     }
-    walkToCoords(ROOM_POIS.bed.x, ROOM_POIS.bed.y, {
+    walkToCoords(BED_ENTRY.x, BED_ENTRY.y, {
       speed: 14,
-      thought: '🛏️ 上床睡覺囉…',
+      thought: '🛏️ 鑽進被窩囉…',
       onArrive: () => {
-        state.isSleeping = true;
-        actor.facing = -1;
-        setActorPose('sleep');
+        tuckPikachuIntoBed();
         SoundFX.sleep();
         unlockMemory(state, 'good_night');
-        addDiary('皮卡丘自己走上小床縮成一團，關燈進入甜甜夢鄉。');
-        spawnParticle('🌙 晚安', ROOM_POIS.bed.x, ROOM_POIS.bed.y - 10, '#ffe9a6');
+        addDiary('皮卡丘自己走上小床鑽進暖呼呼的被子裡，關燈進入甜甜夢鄉。');
+        spawnParticle('🌙 晚安', BED_TUCK.x, BED_TUCK.y - 10, '#ffe9a6');
         saveState();
         renderAll();
       }
     });
   } else {
-    state.isSleeping = false;
+    hopPikachuOutOfBed();
     SoundFX.pika();
     setActorPose('happy');
     celebratePose(1800);
-    addDiary('開燈叫醒了睡飽飽的皮卡丘！');
+    addDiary('開燈叫醒了從被窩裡鑽出來的皮卡丘！');
     if (showMsg) {
-      setDialogue('皮卡丘', '伸個大懶腰', '皮卡丘～☀️ 早安！睡飽之後精神滿滿，再去房間走走吧！');
+      setDialogue('皮卡丘', '伸個大懶腰', '皮卡丘～☀️ 早安！從暖暖的被窩爬起來精神滿滿，再去房間走走吧！');
     }
     spawnParticle('☀️ 早安!', actor.x, actor.y - 12, '#fff29c');
     actor.nextThinkAt = Date.now() + 2600;
