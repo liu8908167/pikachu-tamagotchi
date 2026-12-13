@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>⚡ 皮卡丘的房間 — 2.5D 活體電子雞</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=7" />
+</head>
+<body>
+  <!-- Cozy Ambient Background for Desktop -->
+  <div class="ambient-backdrop" id="ambientBackdrop"></div>
+
+  <!-- Main Tamagotchi Device Frame -->
+  <main class="tama-shell" id="tamaShell">
+    <!-- Layered 2.5D Room Stage -->
+    <div class="room-stage" id="roomStage">
+      <!-- Warm blurred full-height backdrop behind top HUD and bottom dock -->
+      <div class="room-blur-bg" id="roomBlurBg"></div>
+
+      <!-- Exact 3:4 Canonical Room Container (ZERO furniture drift across all modes!) -->
+      <div class="scene-box" id="sceneBox">
+        <!-- Layer 1: Locked Empty Solo Room Base Photograph -->
+        <img class="scene-img scene-base" id="sceneBase" src="assets/room-empty.jpg?v=7" alt="皮卡丘的溫馨日式房間" />
+
+        <!-- Nighttime Warm Fairy Light Glow & Dimming Overlay (zero geometry shift!) -->
+        <div class="night-lighting-layer" id="nightLightingLayer">
+          <div class="fairy-glow glow-shelf-left"></div>
+          <div class="fairy-glow glow-shelf-right"></div>
+          <div class="fairy-glow glow-table-lamp"></div>
+          <div class="window-night-tint"></div>
+        </div>
+
+        <!-- Layer 2: Clickable Floor Canvas (Tap anywhere to call Pikachu!) -->
+        <div class="floor-hit-layer" id="floorHitLayer" title="點擊地板任意處，皮卡丘會自己走過來喔！"></div>
+
+        <!-- Layer 3: Living Autonomous 2.5D Pikachu Actor -->
+        <div class="pikachu-actor depth-back" id="pikachuActor" role="button" tabindex="0" aria-label="互動：皮卡丘">
+          <div class="pika-shadow" id="pikaShadow"></div>
+          <div class="pika-body-wrap" id="pikaBodyWrap">
+            <img class="pika-sprite" id="pikaSprite" src="assets/pika-idle.png?v=3" alt="皮卡丘" draggable="false" />
+            <span class="pika-head-accessory" id="pikachuAccessory"></span>
+          </div>
+          <div class="pika-thought hidden" id="pikaThought"></div>
+          <div class="pika-status-above" id="pikachuStatusFx"></div>
+          <span class="pika-alert-dot hidden" id="pikachuAlertBadge">⚡</span>
+        </div>
+
+        <!-- Layer 4: Pixel-Exact Foreground Table + Laptop + Mug Occlusion Layer -->
+        <img class="scene-img table-fg-occlusion" src="assets/room-empty.jpg?v=7" alt="" aria-hidden="true" />
+
+        <!-- Atmospheric / Mood / Weather Visual Layers -->
+        <div class="room-tint" id="roomTint"></div>
+        <canvas class="weather-canvas" id="weatherCanvas"></canvas>
+
+        <!-- Dynamic Spawned Items (Tossed Snacks, Poop/Mess, Gift Boxes) -->
+        <div class="dynamic-items-layer" id="dynamicItemsLayer"></div>
+      </div>
+
+      <div class="top-scrim"></div>
+      <div class="bottom-scrim"></div>
+
+      <!-- Floating Particles / Feedback Layer -->
+      <div class="fx-layer" id="fxLayer"></div>
+
+      <!-- Walk / Outing Banner -->
+      <div class="outing-overlay hidden" id="outingOverlay">
+        <div class="outing-card">
+          <div class="outing-icon">🚶⚡</div>
+          <div class="outing-title">皮卡丘出門散步探險中...</div>
+          <div class="outing-sub" id="outingSub">正在富士山下的小路尋找樹果</div>
+          <div class="outing-bar-wrap">
+            <div class="outing-bar-fill" id="outingBarFill"></div>
+          </div>
+          <div class="outing-timer" id="outingTimer">剩餘 18 秒</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOP GLASSMORPHIC STATUS CARD -->
+    <header class="top-hud glass-card" id="topHud">
+      <div class="hud-header-row">
+        <div class="room-title-group">
+          <span class="title-bolt">⚡</span>
+          <h1 class="room-title">皮卡丘的房間</h1>
+        </div>
+
+        <button class="weather-pill" id="weatherBtn" title="點擊切換天氣與季節">
+          <span id="weatherIcon">☁️</span>
+          <span id="weatherCity">臺北市</span>
+          <strong id="weatherTemp">19°</strong>
+          <span id="weatherDesc">陰天</span>
+          <span class="season-tag" id="seasonTag">冬季</span>
+        </button>
+      </div>
+
+      <div class="hud-stats-main">
+        <div class="mood-badge-col">
+          <span class="mood-pill" id="moodPill">散步探索中</span>
+          <span class="sick-pill hidden" id="sickPill">🤒 發燒了</span>
+          <span class="mess-pill hidden" id="messPill">💩 需清理</span>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-item">
+            <span class="stat-icon">🔋</span>
+            <span class="stat-label">精神</span>
+            <span class="stat-val" id="valEnergy">92</span>
+            <div class="stat-track">
+              <div class="stat-fill fill-energy" id="barEnergy" style="width: 92%"></div>
+            </div>
+          </div>
+
+          <div class="stat-item">
+            <span class="stat-icon">💗</span>
+            <span class="stat-label">心情</span>
+            <span class="stat-val" id="valMood">74</span>
+            <div class="stat-track">
+              <div class="stat-fill fill-mood" id="barMood" style="width: 74%"></div>
+            </div>
+          </div>
+
+          <div class="stat-item">
+            <span class="stat-icon">🍰</span>
+            <span class="stat-label">肚子</span>
+            <span class="stat-val" id="valHunger">42</span>
+            <div class="stat-track">
+              <div class="stat-fill fill-hunger" id="barHunger" style="width: 42%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-footer-row">
+        <button class="pill-btn" id="toggleInfoBtn">
+          <span id="toggleInfoLabel">展開資訊</span>
+          <span class="caret" id="toggleInfoCaret">▾</span>
+        </button>
+
+        <div class="mini-meta-group">
+          <span class="meta-chip" title="皮卡幣">🪙 <strong id="valCoins">120</strong></span>
+          <span class="meta-chip" title="親密等級">❤️ <strong id="valLevel">Lv.1</strong></span>
+          <button class="icon-chip" id="soundToggleBtn" title="切換音效">🔊</button>
+        </div>
+      </div>
+
+      <!-- Expandable Extra Information Panel -->
+      <div class="hud-expanded hidden" id="hudExpanded">
+        <div class="expanded-divider"></div>
+
+        <div class="extra-stats-row">
+          <div class="stat-item">
+            <span class="stat-icon">🧼</span>
+            <span class="stat-label">清潔</span>
+            <span class="stat-val" id="valHygiene">90</span>
+            <div class="stat-track">
+              <div class="stat-fill fill-hygiene" id="barHygiene" style="width: 90%"></div>
+            </div>
+          </div>
+
+          <div class="stat-item">
+            <span class="stat-icon">🤝</span>
+            <span class="stat-label">親密</span>
+            <span class="stat-val" id="valBond">25</span>
+            <div class="stat-track">
+              <div class="stat-fill fill-bond" id="barBond" style="width: 25%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="info-summary-line">
+          <span>📅 陪伴第 <strong id="valDays">1</strong> 天</span>
+          <span>🏅 稱號：<strong id="valRank">新手室友</strong></span>
+          <span>📖 圖鑑：<strong id="valCollection">1/12</strong></span>
+        </div>
+
+        <div class="sim-controls-row">
+          <div class="speed-group" role="group" aria-label="時間流速">
+            <button class="tiny-btn" data-speed="0">⏸️</button>
+            <button class="tiny-btn active" data-speed="1">1x</button>
+            <button class="tiny-btn" data-speed="5">5x</button>
+            <button class="tiny-btn" data-speed="15">15x</button>
+          </div>
+          <button class="tiny-btn accent" id="triggerEventBtn">🎲 觸發隨機事件</button>
+          <button class="tiny-btn danger" id="resetSaveBtn">↺ 重置</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- BOTTOM AREA: DIALOGUE + ROOM ACTION DOCK -->
+    <section class="bottom-ui">
+      <!-- Pending Event Call Banner -->
+      <button class="event-call-banner hidden" id="eventCallBanner">
+        <span class="call-pulse">🔔</span>
+        <span class="call-text" id="eventCallText">有突發事件發生了！點我查看</span>
+        <span class="call-arrow">›</span>
+      </button>
+
+      <!-- Speech / Dialogue Glass Card -->
+      <div class="dialogue-card glass-card" id="dialogueCard">
+        <div class="dialogue-header">
+          <strong class="speaker-name" id="speakerName">皮卡丘</strong>
+          <span class="speaker-says">說：</span>
+          <span class="speaker-hint" id="speakerHint">點擊房間地板可以呼喚我過來喔！</span>
+        </div>
+        <p class="dialogue-text" id="dialogueText">皮卡皮！我在房間裡自由逛逛中～你也可以丟零食在地上讓我跑過去吃！</p>
+      </div>
+
+      <!-- Expandable Room Action Dock -->
+      <div class="action-dock glass-card" id="actionDock">
+        <div class="dock-header" id="dockHeader">
+          <div class="dock-title-group">
+            <span class="dock-icon">🎮</span>
+            <span class="dock-title">房間按鍵</span>
+            <span class="urgent-dot hidden" id="dockUrgentDot"></span>
+          </div>
+          <button class="pill-btn" id="toggleDockBtn">
+            <span id="toggleDockLabel">展開按鍵</span>
+            <span class="caret" id="toggleDockCaret">▴</span>
+          </button>
+        </div>
+
+        <div class="dock-grid hidden" id="dockGrid">
+          <button class="action-btn" data-action="feed">
+            <span class="btn-emoji">🍰</span>
+            <span class="btn-text">丟零食</span>
+          </button>
+          <button class="action-btn" data-action="sleep" id="sleepActionBtn">
+            <span class="btn-emoji" id="sleepBtnEmoji">🛏️</span>
+            <span class="btn-text" id="sleepBtnText">關燈睡覺</span>
+          </button>
+          <button class="action-btn" data-action="clean">
+            <span class="btn-emoji">🧹</span>
+            <span class="btn-text">清潔</span>
+          </button>
+          <button class="action-btn" data-action="care">
+            <span class="btn-emoji">💊</span>
+            <span class="btn-text">照顧</span>
+          </button>
+          <button class="action-btn" data-action="games">
+            <span class="btn-emoji">🎮</span>
+            <span class="btn-text">小遊戲</span>
+          </button>
+          <button class="action-btn" data-action="walk">
+            <span class="btn-emoji">🚶</span>
+            <span class="btn-text">出門散步</span>
+          </button>
+          <button class="action-btn" data-action="shop">
+            <span class="btn-emoji">🛍️</span>
+            <span class="btn-text">商店換裝</span>
+          </button>
+          <button class="action-btn" data-action="diary">
+            <span class="btn-emoji">📖</span>
+            <span class="btn-text">日記圖鑑</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODAL SHEET (Food, Shop, Diary, Events, Mini-Games, Welcome Back) -->
+    <div class="modal-backdrop hidden" id="modalBackdrop">
+      <div class="modal-sheet glass-card" id="modalSheet" role="dialog" aria-modal="true">
+        <div class="modal-header">
+          <h2 class="modal-title" id="modalTitle">標題</h2>
+          <button class="modal-close-btn" id="modalCloseBtn" aria-label="關閉">✕</button>
+        </div>
+        <div class="modal-body" id="modalBody"></div>
+      </div>
+    </div>
+  </main>
+
+  <script src="app.js?v=7"></script>
+</body>
+</html>
