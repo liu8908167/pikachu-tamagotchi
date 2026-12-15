@@ -17,7 +17,7 @@ const VALID_ACTION_TYPES = new Set([
 /* ---------- Utilities ---------- */
 
 function parseAllowedOrigins(env) {
-  const raw = env.ALLOWED_ORIGINS || 'https://liu8908167.github.io,http://127.0.0.1:8765,http://localhost:8765';
+  const raw = env.ALLOWED_ORIGINS || 'https://liu8908167.github.io,https://muse.ai,http://127.0.0.1:8765,http://localhost:8765';
   return raw.split(',').map((s) => s.trim()).filter(Boolean);
 }
 

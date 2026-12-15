@@ -7,7 +7,7 @@ enabled = true
 
 [vars]
 # Allowed frontend origins (comma-separated). Update if you use a custom domain.
-ALLOWED_ORIGINS = "https://liu8908167.github.io,http://127.0.0.1:8765,http://localhost:8765"
+ALLOWED_ORIGINS = "https://liu8908167.github.io,https://muse.ai,http://127.0.0.1:8765,http://localhost:8765"
 
 # Cloudflare D1 Database Binding (Region: APAC)
 [[d1_databases]]
