@@ -39,14 +39,120 @@ const ROOM_POIS = {
   bed: { x: BED_ENTRY.x, y: BED_ENTRY.y, label: '皮卡丘小床', thought: '🛏️ 軟綿綿的被子', face: 1, stayMs: 5500 }
 };
 
-/* ---------- Static Catalogs ---------- */
-const WEATHERS = [
-  { id: 'cloudy', icon: '☁️', city: '臺北市', temp: '19°', desc: '陰天', season: '冬季', tint: '', particle: 'dust' },
-  { id: 'snow', icon: '❄️', city: '臺北市', temp: '12°', desc: '微雪', season: '冬季', tint: 'weather-snow', particle: 'snow' },
-  { id: 'sakura', icon: '🌸', city: '富士山麓', temp: '21°', desc: '櫻花晴', season: '春季', tint: 'weather-sakura', particle: 'sakura' },
-  { id: 'rain', icon: '🌧️', city: '臺北市', temp: '24°', desc: '雷陣雨', season: '夏季', tint: 'weather-rain', particle: 'rain' },
-  { id: 'sunset', icon: '🍁', city: '河口湖', temp: '18°', desc: '晚霞', season: '秋季', tint: 'weather-sunset', particle: 'leaf' }
+/* ---------- Real-Time Free Weather (Open-Meteo: Changhua & Yunlin, No Mock!) ---------- */
+const WEATHER_LOCATIONS = [
+  { id: 'changhua', city: '彰化縣', lat: 24.0518, lon: 120.5161 },
+  { id: 'yunlin', city: '雲林縣', lat: 23.7092, lon: 120.4313 }
 ];
+
+const WEATHER_CACHE_TTL_MS = 10 * 60 * 1000; // Refresh live weather every 10 minutes
+const liveWeatherCache = {}; // { [locationId]: { fetchedAt, icon, temp, desc, humidity, tint, particle, ok } }
+
+function getTaiwanSeason() {
+  const month = new Date().getMonth() + 1;
+  if (month >= 3 && month <= 5) return '春季';
+  if (month >= 6 && month <= 8) return '夏季';
+  if (month >= 9 && month <= 11) return '秋季';
+  return '冬季';
+}
+
+function mapWmoWeatherCode(code, isDay) {
+  if (code === 0) {
+    return { icon: isDay ? '☀️' : '🌙', desc: isDay ? '晴朗' : '晴夜', tint: '', particle: 'dust' };
+  }
+  if (code === 1 || code === 2) {
+    return { icon: isDay ? '⛅' : '☁️', desc: '多雲時晴', tint: '', particle: 'dust' };
+  }
+  if (code === 3) {
+    return { icon: '☁️', desc: '陰天', tint: '', particle: 'dust' };
+  }
+  if (code === 45 || code === 48) {
+    return { icon: '🌫️', desc: '有霧', tint: '', particle: 'dust' };
+  }
+  if ((code >= 51 && code <= 57)) {
+    return { icon: '🌦️', desc: '毛毛雨', tint: 'weather-rain', particle: 'rain' };
+  }
+  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) {
+    return { icon: '🌧️', desc: code >= 80 ? '陣雨' : '下雨', tint: 'weather-rain', particle: 'rain' };
+  }
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
+    return { icon: '❄️', desc: '降雪', tint: 'weather-snow', particle: 'snow' };
+  }
+  if (code >= 95 && code <= 99) {
+    return { icon: '⛈️', desc: '雷陣雨', tint: 'weather-rain', particle: 'rain' };
+  }
+  return { icon: '☁️', desc: '多雲', tint: '', particle: 'dust' };
+}
+
+function getCurrentWeatherView() {
+  const idx = (Number(state.weatherIdx) || 0) % WEATHER_LOCATIONS.length;
+  const loc = WEATHER_LOCATIONS[idx] || WEATHER_LOCATIONS[0];
+  const cached = liveWeatherCache[loc.id];
+  const season = getTaiwanSeason();
+  if (!cached) {
+    return { id: loc.id, city: loc.city, icon: '⛅', temp: '--°', desc: '讀取中…', season, tint: '', particle: 'dust', ok: false };
+  }
+  return { id: loc.id, city: loc.city, season, ...cached };
+}
+
+async function fetchLiveWeatherForIndex(idx, { force = false, announce = false } = {}) {
+  const loc = WEATHER_LOCATIONS[idx % WEATHER_LOCATIONS.length] || WEATHER_LOCATIONS[0];
+  const existing = liveWeatherCache[loc.id];
+  const isFresh = existing && existing.ok && (Date.now() - existing.fetchedAt < WEATHER_CACHE_TTL_MS);
+
+  if (isFresh && !force) {
+    if (announce) {
+      const w = getCurrentWeatherView();
+      setDialogue('皮卡丘', `即時天氣：${w.city}`, `皮卡！現在 ${w.city} 是「${w.desc} ${w.temp}」（濕度 ${w.humidity}%）喔！`);
+    }
+    renderAll();
+    return;
+  }
+
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&current=temperature_2m,relative_humidity_2m,weather_code,is_day&timezone=Asia%2FTaipei`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const cur = data && data.current;
+    if (!cur || typeof cur.temperature_2m !== 'number') throw new Error('Invalid Open-Meteo payload');
+
+    const mapped = mapWmoWeatherCode(Number(cur.weather_code), cur.is_day !== 0);
+    liveWeatherCache[loc.id] = {
+      fetchedAt: Date.now(),
+      ok: true,
+      icon: mapped.icon,
+      temp: `${Math.round(cur.temperature_2m)}°`,
+      desc: mapped.desc,
+      humidity: Math.round(Number(cur.relative_humidity_2m) || 0),
+      tint: mapped.tint,
+      particle: mapped.particle
+    };
+  } catch {
+    if (!existing || !existing.ok) {
+      liveWeatherCache[loc.id] = {
+        fetchedAt: Date.now(),
+        ok: false,
+        icon: '⚠️',
+        temp: '--°',
+        desc: '無法取得',
+        humidity: 0,
+        tint: '',
+        particle: 'dust'
+      };
+    }
+  }
+
+  renderAll();
+  if (announce) {
+    const w = getCurrentWeatherView();
+    if (w.ok) {
+      setDialogue('皮卡丘', `即時天氣：${w.city}`, `皮卡！現在 ${w.city} 是「${w.desc} ${w.temp}」（濕度 ${w.humidity}%）喔！`);
+    } else {
+      setDialogue('皮卡丘', `${w.city} 天氣連線失敗`, '皮卡…目前連不上即時氣象站，晚點再點一次天氣列試試看！');
+    }
+  }
+}
 
 // Relaxed "4 Check-ins Per Day" Balance (Every ~6 hours keeps Pikachu super happy!)
 const HOURLY_DECAY = {
@@ -1126,7 +1232,7 @@ function renderSceneVisuals() {
   els.shell.classList.toggle('glitch-mode', Boolean(state.glitchMode));
   els.shell.classList.toggle('sick-mode', Boolean(state.isSick));
 
-  const w = WEATHERS[state.weatherIdx] || WEATHERS[0];
+  const w = getCurrentWeatherView();
   els.roomTint.className = 'room-tint';
   if (!state.isSleeping && w.tint) els.roomTint.classList.add(w.tint);
 
@@ -1219,7 +1325,7 @@ function renderAll() {
   els.valRank.textContent = getRankTitle(state.level);
   els.valCollection.textContent = `${state.memories.length}/${MEMORIES.length}`;
 
-  const w = WEATHERS[state.weatherIdx] || WEATHERS[0];
+  const w = getCurrentWeatherView();
   els.weatherIcon.textContent = w.icon;
   els.weatherCity.textContent = w.city;
   els.weatherTemp.textContent = w.temp;
@@ -2274,7 +2380,7 @@ function startWeatherCanvas() {
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    const weather = WEATHERS[state.weatherIdx] || WEATHERS[0];
+    const weather = getCurrentWeatherView();
     const kind = state.isSleeping ? 'firefly' : weather.particle;
 
     for (const p of particles) {
@@ -2360,11 +2466,10 @@ function bindEvents() {
 
   els.weatherBtn.addEventListener('click', () => {
     SoundFX.tap();
-    state.weatherIdx = (state.weatherIdx + 1) % WEATHERS.length;
-    const w = WEATHERS[state.weatherIdx];
-    setDialogue('皮卡丘', `天氣切換：${w.season} · ${w.desc}`, `皮卡！窗外的風景變成 ${w.city} 的「${w.desc}（${w.temp}）」了！`);
+    state.weatherIdx = ((Number(state.weatherIdx) || 0) + 1) % WEATHER_LOCATIONS.length;
     saveState();
     renderAll();
+    fetchLiveWeatherForIndex(state.weatherIdx, { announce: true });
   });
 
   els.soundToggleBtn.addEventListener('click', () => {
@@ -2424,10 +2529,14 @@ function bindEvents() {
 }
 
 function init() {
+  state.weatherIdx = (Number(state.weatherIdx) || 0) % WEATHER_LOCATIONS.length;
   bindEvents();
   setActorPose(state.isSleeping ? 'sleep' : 'idle');
   renderAll();
   startWeatherCanvas();
+  fetchLiveWeatherForIndex(state.weatherIdx);
+  fetchLiveWeatherForIndex((state.weatherIdx + 1) % WEATHER_LOCATIONS.length);
+  setInterval(() => fetchLiveWeatherForIndex(state.weatherIdx, { force: true }), WEATHER_CACHE_TTL_MS);
   applyOfflineProgress();
   requestAnimationFrame(actorFrame);
   setInterval(simulationTick, 1000);
