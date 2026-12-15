@@ -1,0 +1,70 @@
+/* The preview shares the original room geometry. Only the trail changes its stage. */
+[hidden],.field,#petals,.outdoors :is(.bottom-ui,.top-hud,.room-tint,.weather-canvas,.bed-quilt-fg-occlusion,.table-fg-occlusion,.dynamic-items-layer,.pika-alert-dot,#version,.top-scrim,.bottom-scrim){display:none!important}
+#version{position:absolute;top:0;left:0;right:0;text-align:center;color:white;font-size:11px;letter-spacing:.1em;font-weight:700;line-height:20px;z-index:12;text-shadow:0 1px 5px #402316}
+.top-hud{margin-top:22px}
+#saveWarning{position:absolute;top:30%;background:#fff1b7;z-index:31;padding:10px;font-size:14px;pointer-events:none}
+#journey,#choices,.axis{display:flex;gap:8px;align-items:center}
+#journey button,.choice,.field button{font:700 15px var(--font-main);color:#51342a;border:1px solid #fff9;border-radius:16px;background:#fff9f1ef;padding:10px 12px;cursor:pointer;min-height:44px;transition:filter .15s}
+#journey button{box-shadow:0 4px 12px #38170428;flex:1;white-space:nowrap}
+#journey #go,.choice.primary,#choices .primary{background:linear-gradient(120deg,#ffe497,#ffc972);flex:1.5;color:#502d1b}
+#choices button{flex:1;padding:8px 5px}
+#choices button:disabled{opacity:.7}
+.choice:hover,#journey button:hover,.field button:hover{filter:brightness(1.06)}
+#journey button:active,.choice:active{scale:.97}
+#coupleBtn .couple-dot,.dialogue-card .speaker-hint{display:none}
+.dialogue-card{padding:9px 14px}
+.dialogue-text{font-size:14px}
+#journey:has(~ .action-dock .dock-grid:not(.hidden)){display:none}
+#book{background:#fff5ebf5}
+.route{border-radius:17px;background:linear-gradient(0deg,#38191da6,transparent 75%),url(sakura.png) center 26%/cover;min-height:156px;display:flex;flex-direction:column;justify-content:end;color:white;padding:16px;text-shadow:0 1px 5px #24191280}
+.routeTag,.fine{font-size:13px;line-height:1.6}
+.routeName{font-size:25px;letter-spacing:.08em;font-weight:800}
+.vtext{line-height:1.65;font-size:15px}
+.fine{color:#725b51}
+.chapter{font-weight:800;font-size:16px;margin-top:6px;color:#8a4824}
+.axis{font-size:13px;justify-content:space-between}
+.axis meter{flex:1;min-width:34px;height:19px}
+.axis meter::-webkit-meter-optimum-value{background:#c78356}
+.shots{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.shots .choice{padding:6px;border-radius:8px}
+.postcard{width:100%;max-width:245px;aspect-ratio:3/4;margin:0 auto;position:relative;background:url(sakura.png) center/cover;border:6px solid #fff;box-shadow:0 4px 15px #66311318;flex:none;overflow:hidden}
+.postcard img{position:absolute;filter:drop-shadow(0 4px 3px #48291177)}
+.splash:after,.shelter:after{content:'💦';position:absolute;left:var(--x);top:var(--y);transform:translate(-90%,-80%);font-size:1.3em}
+.shelter:after{content:'☂️';top:calc(var(--y) - 20%);transform:translate(-50%,-60%)}
+.outdoors{background:#f9f2e8}
+.outdoors .room-blur-bg{background-image:url(sakura.png);filter:blur(16px) brightness(.8)}
+.outdoors .scene-box{margin:0;width:min(100%,calc((100dvh - 195px)*.75));top:-43px}
+.outdoors .pikachu-actor{width:28%}
+.outdoors .field{position:absolute;display:flex!important;z-index:16}
+#trailHead{top:12px;left:12px;right:12px;align-items:center;justify-content:space-between;color:white;text-shadow:0 1px 6px #311;font-size:18px;letter-spacing:.08em}
+#trailHead button{border-radius:24px;padding:7px 17px;box-shadow:0 4px 15px #452d3326}
+#trailFoot{flex-direction:column;left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));padding:13px 15px 14px;background:#fffaf1f5;backdrop-filter:blur(16px);border:1px solid white;border-radius:23px;box-shadow:0 7px 28px #5528203b;color:#482821}
+#steps{position:absolute;top:15px;right:16px;color:#9c534d;font-size:14px;font-weight:700}
+#prompt{font-size:17px;max-width:58%;line-height:1.4}
+#clue{margin:5px 0 10px;color:#6c5346;font-size:14px;line-height:1.5}
+#spot{position:absolute;z-index:9;border-radius:50%;background:#ffffff30;border:2px solid white;width:44px;transform:translate(-50%,-50%);box-shadow:0 0 0 6px #ffffff47,0 0 14px #f5e0a0;animation:pulse 1.6s infinite}
+#spot:after{content:'✦';color:#fff;font-size:20px;text-shadow:0 2px 5px #804518}
+@keyframes pulse{50%{box-shadow:0 0 0 13px #fff2,0 0 20px #fff}}
+.outdoors #petals{display:block!important;position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:8}
+#petals i{position:absolute;width:8px;height:5px;background:#ffd4e3;border-radius:95% 0;animation:fall linear infinite}
+@keyframes fall{from{transform:translate(-18px,-15px)}50%{transform:translate(30px,42vh) rotate(240deg)}to{transform:translate(-10px,99vh) rotate(560deg)}}
+.drizzle #petals:after{content:'';position:absolute;inset:0;background:linear-gradient(106deg,transparent 49%,#fff4 50%,transparent 51%) 0 0/65px 110px;animation:rain .6s linear infinite;opacity:.5}
+@keyframes rain{to{background-position:-65px 220px}}
+.canopy:before{content:'☂️';position:absolute;top:-42%;left:5%;font-size:clamp(48px,17vw,86px);rotate:-15deg;text-shadow:0 5px 5px #430f2722}
+@media(max-height:760px){.dialogue-card{display:none}.tama-shell:not(.outdoors) .scene-box{width:min(100%,calc((100dvh - 116px)*.75))}.top-hud{padding:8px 12px}.hud-header-row{margin-bottom:4px}.bottom-ui{padding-bottom:8px}.outdoors .scene-box{width:min(100%,calc((100dvh - 166px)*.75))}}
+@media(max-height:570px){.top-hud{max-height:32dvh;overflow:auto}.bottom-ui{max-height:40dvh;overflow:auto}.outdoors #trailFoot{padding:8px}.outdoors .scene-box{top:-33px}.tama-shell{max-width:370px}}
+@media(prefers-reduced-motion:reduce){#spot,#petals i,.drizzle #petals:after{animation:none}}
+
+.visit{position:relative;background:url(../assets/room-empty.jpg) center 85%/cover;min-height:185px;aspect-ratio:1.25;width:100%;flex:none;border-radius:18px;overflow:hidden}
+.visit img{position:absolute;width:29%;bottom:6%;left:10%;filter:drop-shadow(0 6px 4px #53291360);transition:left .6s}
+.visit img+img{left:63%;transform:scaleX(-1);animation:arrive 1s ease-out}
+@keyframes arrive{from{left:110%}}
+.visit:after{content:'🎀';position:absolute;left:73%;bottom:37%;font-size:21px;animation:arrive 1s ease-out}
+.visit.meal:before{content:'🥞';position:absolute;left:44%;bottom:5%;font-size:30px}
+.visit.nap img{left:24%;width:27%}.visit.nap img+img{left:49%}.visit.nap:after{content:'Zzz';bottom:33%;left:63%;color:white;text-shadow:0 1px 6px #341502}
+.canopy:before{top:-44%;left:0;width:100%;font-size:clamp(43px,14vw,66px);line-height:1;text-align:center}
+@media(max-height:760px){.dialogue-card.speaking{display:block;position:absolute;bottom:105%;left:16px;right:16px;padding:7px 10px;pointer-events:none}.dialogue-header{display:none}.dialogue-text{font-size:13px;line-height:1.5}}
+@media(max-width:375px){.room-title{font-size:13px}.top-hud{padding-inline:8px}.mini-meta-group{gap:3px}.stats-grid{gap:3px}.hud-header-row{gap:2px}.weather-pill{gap:3px;padding-inline:5px}#steps{font-size:12px}#journey button{font-size:14px;padding-inline:6px}}
+@media(max-height:570px){.dialogue-card.speaking{display:none}}
+@media(min-height:761px){.dialogue-card:not(.speaking){display:none}.dialogue-card.speaking{position:absolute;left:12px;right:12px;bottom:105%;pointer-events:none}}
+@media(max-height:630px){.visit{min-height:120px;aspect-ratio:2.1}.modal-sheet:has(.visit){max-height:96%}.modal-body:has(.visit){gap:6px;padding:10px}.modal-body:has(.visit) .choice{min-height:36px;padding:6px}.modal-body:has(.visit) p{font-size:13px}}
