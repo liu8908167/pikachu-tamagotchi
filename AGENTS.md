@@ -23,8 +23,7 @@ This file is the authoritative reference for any AI coding assistant (Antigravit
 ## 2. Current Integration Status (Frontend vs Backend)
 
 - **Backend**: Deployed, D1 initialized with **2 separate partner saves** (`room_partner_a` for `partner_a`, `room_partner_b` for `partner_b`, plus future-ready `pokemon_id`, `room_theme`, and `extra_data` columns) + shared couple presence/notes (`couple_notes`), secrets uploaded, live-verified.
-- **Frontend**: Currently still uses `localStorage` (`SAVE_KEY = 'pikachu_cozy_tamagotchi_v1'` in `app.js`) and has **not yet been wired** to call the Worker API or render the couple notes / online presence UI.
-- When asked to connect the frontend to cloud save & couple interactions, wire `loadState()` / `saveState()` in `app.js` to the endpoints below while keeping `localStorage` as an instant-load local cache.
+- **Frontend**: Wired to Cloudflare Workers (`CLOUD_API_BASE` in `app.js`) with `#token=` auto-login (scrubbed via `history.replaceState`), `localStorage` instant cache, debounced `PUT /api/room` auto-save with 409 conflict handling, 15s `POST /api/heartbeat` presence/unread polling, partner Pikachu status summary, and couple notes/poke modal (`#coupleBtn`).
 
 ---
 
