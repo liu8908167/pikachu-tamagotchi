@@ -1,17 +1,19 @@
 name = "pikachu-tamagotchi-api"
 main = "src/index.js"
-compatibility_date = "2026-01-01"
+compatibility_date = "2026-12-15"
+
+[observability]
+enabled = true
 
 [vars]
 # Allowed frontend origins (comma-separated). Update if you use a custom domain.
 ALLOWED_ORIGINS = "https://liu8908167.github.io,http://127.0.0.1:8765,http://localhost:8765"
 
-# Cloudflare D1 Database Binding
-# After running `npm run db:create`, paste your database_id below!
+# Cloudflare D1 Database Binding (Region: APAC)
 [[d1_databases]]
 binding = "DB"
 database_name = "pikachu-tamagotchi-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "fbb49e55-20ea-4996-8051-6341daa5753e"
 
 # Secrets (set via `npx wrangler secret put ...` — NEVER commit to Git!):
 #   PARTNER_A_TOKEN  (your private passcode/token)
