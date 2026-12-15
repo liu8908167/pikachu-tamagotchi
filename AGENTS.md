@@ -22,7 +22,7 @@ This file is the authoritative reference for any AI coding assistant (Antigravit
 
 ## 2. Current Integration Status (Frontend vs Backend)
 
-- **Backend**: Deployed, D1 initialized (4 tables seeded with room `couple-main` + 2 members), secrets uploaded, live-verified (`GET /api/health` → 200, unauth `/api/room` → 401, auth `/api/room` → 200).
+- **Backend**: Deployed, D1 initialized with **2 separate partner saves** (`room_partner_a` for `partner_a`, `room_partner_b` for `partner_b`, plus future-ready `pokemon_id`, `room_theme`, and `extra_data` columns) + shared couple presence/notes (`couple_notes`), secrets uploaded, live-verified.
 - **Frontend**: Currently still uses `localStorage` (`SAVE_KEY = 'pikachu_cozy_tamagotchi_v1'` in `app.js`) and has **not yet been wired** to call the Worker API or render the couple notes / online presence UI.
 - When asked to connect the frontend to cloud save & couple interactions, wire `loadState()` / `saveState()` in `app.js` to the endpoints below while keeping `localStorage` as an instant-load local cache.
 
@@ -58,8 +58,9 @@ All endpoints except `/api/health` require header:
 | `GET` | `/api/me` | Get caller & partner profile | `{ me, partner }` (includes `isOnline`: seen within 120s) |
 | `PATCH` | `/api/me` | Update caller profile | Body `{ displayName?, avatarEmoji? }` |
 | `POST` | `/api/heartbeat` | Lightweight polling & presence | Updates `last_seen_at`; returns `{ now, roomVersion, roomUpdatedBy, roomUpdatedAt, unreadNotes, partner }` |
-| `GET` | `/api/room` | Full cloud state load | `{ room: { version, updatedBy, updatedAt, state }, members, meId, logs, notes }` |
-| `PUT` | `/api/room` | Save cloud state (optimistic lock) | Body `{ expectedVersion, state, force?, careLog?: { actionType, message, payload? } }`. Returns `200 { ok, room }` or **`409 { code: "VERSION_CONFLICT", latest }`** if partner updated first. |
+| `GET` | `/api/room` | Load caller's OWN room save | `{ room, partnerRoom, members, meId, logs, notes }` (reads `room_partner_a` or `room_partner_b` automatically) |
+| `PUT` | `/api/room` | Save caller's OWN room | Body `{ expectedVersion, state, petName?, pokemonId?, roomTheme?, force?, careLog? }`. Returns `200 { ok, room }` or `409 { code: "VERSION_CONFLICT", latest }`. |
+| `GET` | `/api/partner/room` | Peek partner's room (read-only) | `{ partner, room }` (lets you see partner's Pikachu status without modifying their save) |
 | `GET / POST` | `/api/logs` | Shared care diary | `POST` body `{ actionType, message, payload? }` |
 | `GET / POST` | `/api/notes` | Couple notes / pokes / gifts | `POST` body `{ noteType, content, emoji? }` |
 | `PATCH` | `/api/notes/:id/read` | Mark partner's note read | Only marks notes where `receiver_id === caller` |
