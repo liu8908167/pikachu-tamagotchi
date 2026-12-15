@@ -821,6 +821,7 @@ body {
    ========================================================= */
 .glass-card {
   background: var(--glass-bg);
+  color: var(--ink-primary);
   backdrop-filter: blur(18px) saturate(1.25);
   -webkit-backdrop-filter: blur(18px) saturate(1.25);
   border: 1px solid var(--glass-border);
@@ -1020,16 +1021,16 @@ body {
   50% { transform: translateY(-3px); }
 }
 
-.dialogue-card { padding: 13px 16px; background: rgba(250, 246, 240, 0.86); }
+.dialogue-card { padding: 13px 16px; background: rgba(250, 246, 240, 0.88); color: var(--ink-primary); }
 .dialogue-header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px; margin-bottom: 5px; font-size: 13.5px; }
-.speaker-name { font-weight: 900; }
+.speaker-name { color: var(--ink-primary); font-weight: 900; }
 .speaker-says { color: var(--ink-secondary); font-weight: 700; }
 .speaker-hint { font-size: 12.5px; color: var(--ink-secondary); margin-left: 2px; }
-.dialogue-text { font-size: 14px; line-height: 1.55; font-weight: 500; min-height: 22px; }
+.dialogue-text { color: var(--ink-primary); font-size: 14px; line-height: 1.55; font-weight: 600; min-height: 22px; }
 
-.action-dock { padding: 10px 14px; background: rgba(246, 240, 232, 0.85); }
+.action-dock { padding: 10px 14px; background: rgba(246, 240, 232, 0.88); color: var(--ink-primary); }
 .dock-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.dock-title-group { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 800; }
+.dock-title-group { display: flex; align-items: center; gap: 7px; color: var(--ink-primary); font-size: 14px; font-weight: 800; }
 .urgent-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 3px rgba(229, 83, 83, 0.25); }
 
 .dock-grid {
