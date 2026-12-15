@@ -1258,6 +1258,7 @@ function runAutonomousBrain(now) {
   if (state.outingEndAt > now) return;
   if (actor.path.length > 0) return; // already walking
   if (now < actor.happyUntil) return; // enjoying happy moment
+  if (now < (actor.workingUntil || 0)) return; // busy working at the laptop
 
   // Priority 1: Chase & Eat any dropped snacks in the room!
   if (state.snacks.length > 0) {
@@ -1480,8 +1481,159 @@ function actorFrame(ts) {
 }
 
 /* ---------- Floor Tap to Call Pikachu Anywhere ---------- */
+/* ---------- Direct Furniture Interactions (tap bed = sleep, tap laptop = work ...) ---------- */
+const WORK_DURATION_MS = 6000;
+const WORK_COOLDOWN_MS = 90 * 1000;
+const COCOA_COOLDOWN_MS = 120 * 1000;
+const FURNITURE_HINT_KEY = 'pika_furniture_hint_v1';
+let lastWorkAt = 0;
+let lastCocoaAt = 0;
+let workTimer = null;
+let typingTimer = null;
+
+function cancelDeskWork() {
+  if (workTimer) clearTimeout(workTimer);
+  if (typingTimer) clearInterval(typingTimer);
+  workTimer = null;
+  typingTimer = null;
+  actor.workingUntil = 0;
+  els.pikachuActor.classList.remove('is-working');
+}
+
+function wakeIfSleepingForAction() {
+  if (state.isSleeping) {
+    hopPikachuOutOfBed();
+    renderAll();
+  }
+}
+
+function startDeskWork() {
+  const now = Date.now();
+  if (state.energy < 15) {
+    showThought('😪 好睏…', 2600);
+    setDialogue('皮卡丘', '太累了', '皮卡…好睏喔，先點床讓我鑽進被窩睡一下再工作好不好？');
+    return;
+  }
+  if (now - lastWorkAt < WORK_COOLDOWN_MS) {
+    const waitSec = Math.ceil((WORK_COOLDOWN_MS - (now - lastWorkAt)) / 1000);
+    setDialogue('皮卡丘', '剛工作完', `皮卡～才剛忙完，讓我休息 ${waitSec} 秒再上工啦！`);
+    sendPikachuTo('desk', '☕ 休息一下');
+    return;
+  }
+  wakeIfSleepingForAction();
+  sendPikachuTo('desk', '💻 上工囉！', () => {
+    cancelDeskWork();
+    actor.facing = 1;
+    actor.workingUntil = Date.now() + WORK_DURATION_MS;
+    els.pikachuActor.classList.add('is-working');
+    showThought('⌨️ 噔噔噔…', WORK_DURATION_MS);
+    setDialogue('皮卡丘', '認真工作中', '皮卡！（小爪子在鍵盤上噔噔噔地打字，表情超專心）');
+    typingTimer = setInterval(() => SoundFX.step(), 360);
+    workTimer = setTimeout(() => {
+      cancelDeskWork();
+      lastWorkAt = Date.now();
+      applyDeltas(state, { coins: 15, energy: -8, hunger: -5, bond: 2 });
+      spawnParticle('🪙 +15', actor.x, actor.y - 14, '#ffe066');
+      addDiary('皮卡丘坐在矮桌前認真用筆電工作，賺到 15 皮卡幣！');
+      setDialogue('皮卡丘', '工作完成！', '皮卡！工作做完啦～賺了 15 枚皮卡幣，可以買好吃的了！');
+      celebratePose(1800);
+      actor.nextThinkAt = Date.now() + 4500;
+      saveState();
+      renderAll();
+    }, WORK_DURATION_MS);
+  });
+}
+
+function drinkCocoaAtDesk() {
+  const now = Date.now();
+  wakeIfSleepingForAction();
+  if (now - lastCocoaAt < COCOA_COOLDOWN_MS) {
+    sendPikachuTo('desk', '☕ 杯子空了～');
+    setDialogue('皮卡丘', '杯子空空', '皮卡～熱可可剛喝光了，等一下再幫我泡一杯嘛！');
+    return;
+  }
+  sendPikachuTo('desk', '☕ 喝熱可可', () => {
+    lastCocoaAt = Date.now();
+    applyDeltas(state, { mood: 6, energy: 4 });
+    spawnParticle('☕ 暖呼呼', actor.x, actor.y - 14, '#ffd9a8');
+    setDialogue('皮卡丘', '暖呼呼', '皮卡～（捧著馬克杯小口小口地喝熱可可，滿足地矇起眼睛）');
+    celebratePose(1600);
+    actor.nextThinkAt = Date.now() + 5000;
+    saveState();
+    renderAll();
+  });
+}
+
+function handleFurnitureTap(furniture, btn) {
+  if (state.outingEndAt > Date.now()) {
+    setDialogue('系統', '外出中', '皮卡丘正在外面散步，等他回來再一起玩吧！');
+    return;
+  }
+  if (btn) {
+    btn.classList.remove('tapped');
+    void btn.offsetWidth;
+    btn.classList.add('tapped');
+  }
+  clearFurnitureHints();
+  SoundFX.tap();
+
+  if (furniture !== 'laptop') cancelDeskWork();
+
+  if (furniture === 'bed') {
+    if (state.isSleeping) {
+      spawnParticle('💤 噓～', BED_TUCK.x, BED_TUCK.y - 8, '#e8e3ff');
+      setDialogue('皮卡丘', '熟睡中', '噓～皮卡丘在被窩裡睡得正香，點地板或「開燈叫醒」可以叫他起床。');
+      return;
+    }
+    setSleepMode(true, true);
+    return;
+  }
+
+  if (furniture === 'laptop') {
+    if ((actor.workingUntil || 0) > Date.now()) {
+      showThought('⌨️ 快好了！', 1600);
+      return;
+    }
+    startDeskWork();
+    return;
+  }
+
+  if (furniture === 'mug') {
+    drinkCocoaAtDesk();
+    return;
+  }
+
+  wakeIfSleepingForAction();
+  if (furniture === 'cushion') {
+    sendPikachuTo('woven_cushion', '☀️ 坐墊曬太陽', () => {
+      celebratePose(1600);
+      actor.nextThinkAt = Date.now() + 6500;
+    });
+  } else if (furniture === 'window') {
+    sendPikachuTo('window', '🗻 富士山好美', () => {
+      setDialogue('皮卡丘', '看風景', '皮卡～（趴在窗邊看著雪頂富士山跟飄落的櫻花）');
+      actor.nextThinkAt = Date.now() + 6500;
+    });
+  }
+}
+
+function clearFurnitureHints() {
+  document.querySelectorAll('.furniture-hotspot.show-hint').forEach((el) => el.classList.remove('show-hint'));
+}
+
+function showFurnitureHintsOnce() {
+  try {
+    if (localStorage.getItem(FURNITURE_HINT_KEY)) return;
+    localStorage.setItem(FURNITURE_HINT_KEY, '1');
+  } catch {}
+  document.querySelectorAll('.furniture-hotspot').forEach((el) => el.classList.add('show-hint'));
+  setDialogue('小提示', '直接點家具就能互動', '點「床」鑑被窩睡覺、點「筆電」開始工作、點「馬克杯」喝熱可可，點窗戶看富士山！');
+  setTimeout(clearFurnitureHints, 5000);
+}
+
 function handleFloorTap(evt) {
   if (state.outingEndAt > Date.now()) return;
+  cancelDeskWork();
   const rect = els.sceneBox.getBoundingClientRect();
   const rawX = ((evt.clientX - rect.left) / rect.width) * 100;
   const rawY = ((evt.clientY - rect.top) / rect.height) * 100;
@@ -1558,6 +1710,7 @@ function dropSnackInRoom(foodObj) {
     y: spot.y + (Math.random() * 3 - 1.5)
   };
   state.snacks.push(snack);
+  cancelDeskWork();
   if (state.isSleeping) hopPikachuOutOfBed();
   actor.path = []; // interrupt idle walk so brain chases snack immediately!
   actor.nextThinkAt = 0;
@@ -1884,6 +2037,7 @@ function collectGift(id, x, y) {
 }
 
 function setSleepMode(asleep, showMsg = true) {
+  cancelDeskWork();
   if (state.outingEndAt > Date.now()) {
     setDialogue('系統', '外出中', '皮卡丘還在外面散步，等他回來再睡覺喔！');
     return;
@@ -2880,6 +3034,12 @@ function startWeatherCanvas() {
 /* ---------- Event Listeners & Boot ---------- */
 function bindEvents() {
   els.floorHitLayer.addEventListener('click', handleFloorTap);
+  document.querySelectorAll('.furniture-hotspot').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      handleFurnitureTap(btn.dataset.furniture, btn);
+    });
+  });
   els.pikachuActor.addEventListener('click', handlePikachuClick);
 
   els.toggleInfoBtn.addEventListener('click', () => {
@@ -2972,6 +3132,7 @@ function init() {
   bindEvents();
   setActorPose(state.isSleeping ? 'sleep' : 'idle');
   renderAll();
+  setTimeout(showFurnitureHintsOnce, 1200);
   startWeatherCanvas();
   fetchLiveWeatherForIndex(state.weatherIdx);
   fetchLiveWeatherForIndex((state.weatherIdx + 1) % WEATHER_LOCATIONS.length);

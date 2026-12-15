@@ -36,6 +36,13 @@
         <!-- Layer 2: Clickable Floor Canvas (Tap anywhere to call Pikachu!) -->
         <div class="floor-hit-layer" id="floorHitLayer" title="點擊地板任意處，皮卡丘會自己走過來喔！"></div>
 
+        <!-- Layer 2.5: Direct Furniture Interaction Hotspots (tap the furniture itself!) -->
+        <button class="furniture-hotspot" data-furniture="window" data-label="🗻 看富士山" style="left:15%;top:8%;width:29%;height:36%;" aria-label="走到窗邊看富士山"></button>
+        <button class="furniture-hotspot" data-furniture="bed" data-label="🛏️ 鑽被窩睡覺" style="left:54%;top:39%;width:46%;height:17%;" aria-label="上床睡覺"></button>
+        <button class="furniture-hotspot" data-furniture="cushion" data-label="☀️ 坐墊曬太陽" style="left:10%;top:57.5%;width:23%;height:7.5%;" aria-label="坐到草編坐墊"></button>
+        <button class="furniture-hotspot" data-furniture="mug" data-label="☕ 喝熱可可" style="left:35%;top:60.5%;width:9.5%;height:7%;" aria-label="喝馬克杯熱可可"></button>
+        <button class="furniture-hotspot" data-furniture="laptop" data-label="💻 開始工作" style="left:49%;top:54.5%;width:28%;height:11.5%;" aria-label="用筆電工作"></button>
+
         <!-- Layer 3: Living Autonomous 2.5D Pikachu Actor -->
         <div class="pikachu-actor depth-back" id="pikachuActor" role="button" tabindex="0" aria-label="互動：皮卡丘">
           <div class="pika-shadow" id="pikaShadow"></div>
