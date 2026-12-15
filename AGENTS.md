@@ -23,7 +23,7 @@ This file is the authoritative reference for any AI coding assistant (Antigravit
 ## 2. Current Integration Status (Frontend vs Backend)
 
 - **Backend**: Deployed, D1 initialized with **2 separate partner saves** (`room_partner_a` for `partner_a`, `room_partner_b` for `partner_b`, plus future-ready `pokemon_id`, `room_theme`, and `extra_data` columns) + shared couple presence/notes (`couple_notes`), secrets uploaded, live-verified.
-- **Frontend**: Wired to Cloudflare Workers (`CLOUD_API_BASE` in `app.js`) with `#token=` auto-login (scrubbed via `history.replaceState`), `localStorage` instant cache, debounced `PUT /api/room` auto-save with 409 conflict handling, 15s `POST /api/heartbeat` presence/unread polling, partner Pikachu status summary, and couple notes/poke modal (`#coupleBtn`).
+- **Frontend**: Configured for **100% local-only persistence** (`localStorage` + `IndexedDB` dual mirror + `PIKA1:` export/import backup code modal via `#localSaveBtn`) so it runs cleanly inside restricted sandboxes like `muse.ai` with zero network errors. Weather still attempts free Open-Meteo for 彰化縣/雲林縣 and falls back gracefully to local Taiwan seasonal/day-night display when outbound `fetch` is blocked. (The optional Cloudflare Workers + D1 backend remains preserved in `backend/`.)
 
 ---
 
