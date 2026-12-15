@@ -18,3 +18,8 @@
   打開瀏覽器前往 `http://127.0.0.1:8765`。
 - **GitHub Pages 線上玩**：
   上傳至 GitHub 後，前往倉庫 **Settings → Pages → Source 選擇 `Deploy from a branch` → Branch 選 `main` / `/ (root)` → Save**，約 1 分鐘即可取得公開網址，手機與電腦皆可直接遊玩！
+
+## ☁️ 永久免費雲端後台（Cloudflare Workers + D1）
+- **API 服務**：已部署於 Cloudflare Workers（APAC 區 Cloudflare D1 SQLite，永久免費、不休眠、不刪庫），支援雙人雲端存檔（樂觀鎖防互蓋）、共同照顧日記、情侶悄悄話紙條與在線狀態心跳。
+- **部署與 API 說明**：詳見 [backend/DEPLOY.md](backend/DEPLOY.md)。
+- **AI 開發／擴充規範**：前後端欄位對照表、API 規格、安全遷移與部署指令皆整理於 [AGENTS.md](AGENTS.md)（與 [CLAUDE.md](CLAUDE.md)），任何 AI 工具讀取本倉庫皆可直接理解並安全擴充後端。
