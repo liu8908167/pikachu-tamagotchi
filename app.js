@@ -3,9 +3,47 @@
    ========================================================================== */
 
 const SAVE_KEY = 'pikachu_cozy_tamagotchi_v1';
-const IDB_NAME = 'pikachu_tamagotchi_local_db';
-const IDB_STORE = 'saves';
-let lastLocalSavedAt = Date.now();
+const CLOUD_API_BASE = 'https://pikachu-tamagotchi-api.liu8908167.workers.dev';
+const COUPLE_TOKEN_KEY = 'pikachu_couple_token_v1';
+
+function captureTokenFromUrl() {
+  try {
+    let token = '';
+    const hash = window.location.hash || '';
+    const hashMatch = hash.match(/token=([^&]+)/i);
+    if (hashMatch && hashMatch[1]) {
+      token = decodeURIComponent(hashMatch[1]).trim();
+    } else {
+      const qs = new URLSearchParams(window.location.search);
+      if (qs.get('token')) token = qs.get('token').trim();
+    }
+    if (token) {
+      localStorage.setItem(COUPLE_TOKEN_KEY, token);
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+      return token;
+    }
+    return localStorage.getItem(COUPLE_TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+const cloud = {
+  token: captureTokenFromUrl(),
+  connected: false,
+  syncing: false,
+  version: 1,
+  me: null,
+  partner: null,
+  partnerPetSummary: null,
+  unreadNotes: 0,
+  notes: [],
+  lastSyncedAt: 0,
+  lastError: '',
+  saveTimer: null
+};
 
 const SPRITES = {
   idle: 'assets/pika-idle.png?v=8',
@@ -133,19 +171,13 @@ async function fetchLiveWeatherForIndex(idx, { force = false, announce = false }
     };
   } catch {
     if (!existing || !existing.ok) {
-      // Graceful offline fallback when running inside restricted sandboxes like muse.ai
-      const hour = new Date().getHours();
-      const isDay = hour >= 6 && hour < 18;
-      const month = new Date().getMonth() + 1;
-      const baseTemp = month >= 6 && month <= 9 ? 29 : (month >= 12 || month <= 2 ? 20 : 24);
-      const cityTemp = loc.id === 'yunlin' ? baseTemp + 1 : baseTemp;
       liveWeatherCache[loc.id] = {
         fetchedAt: Date.now(),
         ok: false,
-        icon: isDay ? '⛅' : '🌙',
-        temp: `${cityTemp}°`,
-        desc: isDay ? '多雲晴' : '微涼夜',
-        humidity: 60,
+        icon: '⚠️',
+        temp: '--°',
+        desc: '無法取得',
+        humidity: 0,
         tint: '',
         particle: 'dust'
       };
@@ -158,7 +190,7 @@ async function fetchLiveWeatherForIndex(idx, { force = false, announce = false }
     if (w.ok) {
       setDialogue('皮卡丘', `即時天氣：${w.city}`, `皮卡！現在 ${w.city} 是「${w.desc} ${w.temp}」（濕度 ${w.humidity}%）喔！`);
     } else {
-      setDialogue('皮卡丘', `切換地區：${w.city}`, `皮卡！已切換到 ${w.city}（${w.season} · ${w.desc} ${w.temp}）囉！`);
+      setDialogue('皮卡丘', `${w.city} 天氣連線失敗`, '皮卡…目前連不上即時氣象站，晚點再點一次天氣列試試看！');
     }
   }
 }
@@ -564,176 +596,394 @@ function loadState() {
   }
 }
 
-function saveState() {
-  lastLocalSavedAt = Date.now();
+function saveState(skipCloud = false) {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(state));
   } catch {}
-  mirrorStateToIndexedDB(state);
-}
-
-/* ---------- Local Backend Persistence (localStorage + IndexedDB + Backup Code) ---------- */
-function openLocalIDB() {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') return reject(new Error('No IndexedDB'));
-    const req = indexedDB.open(IDB_NAME, 1);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(IDB_STORE)) {
-        db.createObjectStore(IDB_STORE);
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-async function mirrorStateToIndexedDB(snapshot) {
-  try {
-    const db = await openLocalIDB();
-    const tx = db.transaction(IDB_STORE, 'readwrite');
-    tx.objectStore(IDB_STORE).put({ savedAt: Date.now(), state: snapshot }, 'main');
-  } catch {}
-}
-
-async function hydrateFromIndexedDBIfNeeded() {
-  try {
-    if (localStorage.getItem(SAVE_KEY)) return;
-    const db = await openLocalIDB();
-    const tx = db.transaction(IDB_STORE, 'readonly');
-    const req = tx.objectStore(IDB_STORE).get('main');
-    req.onsuccess = () => {
-      const rec = req.result;
-      if (rec && rec.state && typeof rec.state === 'object') {
-        const def = createDefaultState();
-        state = {
-          ...def,
-          ...rec.state,
-          inventory: { ...def.inventory, ...(rec.state.inventory || {}) },
-          messes: Array.isArray(rec.state.messes) ? rec.state.messes : [],
-          gifts: Array.isArray(rec.state.gifts) ? rec.state.gifts : [],
-          snacks: Array.isArray(rec.state.snacks) ? rec.state.snacks : [],
-          memories: Array.isArray(rec.state.memories) ? rec.state.memories : ['first_meet'],
-          diary: Array.isArray(rec.state.diary) ? rec.state.diary : def.diary,
-          ownedAccessories: Array.isArray(rec.state.ownedAccessories) ? rec.state.ownedAccessories : ['none']
-        };
-        try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch {}
-        if (state.isSleeping) tuckPikachuIntoBed();
-        renderAll();
-      }
-    };
-  } catch {}
-}
-
-function encodeSaveBackup(s) {
-  const json = JSON.stringify(s);
-  const bytes = new TextEncoder().encode(json);
-  let bin = '';
-  bytes.forEach((b) => { bin += String.fromCharCode(b); });
-  return 'PIKA1:' + btoa(bin);
-}
-
-function decodeSaveBackup(code) {
-  const clean = (code || '').trim();
-  const b64 = clean.startsWith('PIKA1:') ? clean.slice(6) : clean;
-  const bin = atob(b64);
-  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-  const parsed = JSON.parse(new TextDecoder().decode(bytes));
-  if (!parsed || typeof parsed !== 'object' || typeof parsed.energy !== 'number') {
-    throw new Error('存檔碼格式不正確');
+  if (!skipCloud && cloud.token && cloud.connected) {
+    scheduleCloudSave();
   }
-  return parsed;
 }
 
-function openLocalSaveModal() {
-  openModal('💾 本地存檔與備份', (container) => {
-    const days = Math.max(1, Math.floor((Date.now() - state.createdAt) / 86400000) + 1);
-    const infoCard = document.createElement('div');
-    infoCard.className = 'couple-card';
-    infoCard.innerHTML = `
+/* ---------- Cloud Save & Couple Interaction Client (Cloudflare Workers + D1) ---------- */
+async function cloudFetch(path, options = {}) {
+  if (!cloud.token) throw new Error('NO_TOKEN');
+  const headers = {
+    Authorization: `Bearer ${cloud.token}`,
+    ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+    ...(options.headers || {})
+  };
+  const res = await fetch(`${CLOUD_API_BASE}${path}`, { ...options, headers });
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, ok: res.ok, data };
+}
+
+function applyCloudRoomState(room) {
+  if (!room || !room.state) return;
+  const s = room.state;
+  const def = createDefaultState();
+  state = {
+    ...def,
+    ...state,
+    energy: typeof s.energy === 'number' ? s.energy : state.energy,
+    mood: typeof s.mood === 'number' ? s.mood : state.mood,
+    hunger: typeof s.hunger === 'number' ? s.hunger : state.hunger,
+    hygiene: typeof s.hygiene === 'number' ? s.hygiene : state.hygiene,
+    bond: typeof s.bond === 'number' ? s.bond : state.bond,
+    level: typeof s.level === 'number' ? s.level : state.level,
+    coins: typeof s.coins === 'number' ? s.coins : state.coins,
+    weatherIdx: typeof s.weatherIdx === 'number' ? (s.weatherIdx % WEATHER_LOCATIONS.length) : state.weatherIdx,
+    isSleeping: Boolean(s.isSleeping),
+    isSick: Boolean(s.isSick),
+    glitchMode: Boolean(s.glitchMode),
+    accessory: s.accessory || 'none',
+    pendingEventId: s.pendingEventId || null,
+    outingEndAt: Number(s.outingEndAt) || 0,
+    outingPlace: s.outingPlace || '',
+    ownedAccessories: Array.isArray(s.ownedAccessories) ? s.ownedAccessories : ['none'],
+    inventory: s.inventory && typeof s.inventory === 'object' ? { ...def.inventory, ...s.inventory } : def.inventory,
+    messes: Array.isArray(s.messes) ? s.messes : [],
+    gifts: Array.isArray(s.gifts) ? s.gifts : [],
+    snacks: Array.isArray(s.snacks) ? s.snacks : [],
+    memories: Array.isArray(s.memories) ? s.memories : ['first_meet'],
+    lastTickAt: Number(s.lastTickAt) || Date.now(),
+    lastEventAt: Number(s.lastEventAt) || Date.now(),
+    lastMessAt: Number(s.lastMessAt) || Date.now()
+  };
+  cloud.version = room.version || 1;
+  if (state.isSleeping) {
+    tuckPikachuIntoBed();
+  } else if (actor.pose === 'sleep') {
+    hopPikachuOutOfBed();
+  }
+  saveState(true);
+}
+
+async function syncFromCloud({ silent = true } = {}) {
+  if (!cloud.token) {
+    renderCoupleHud();
+    return false;
+  }
+  cloud.syncing = true;
+  cloud.lastError = '';
+  renderCoupleHud();
+  try {
+    const { status, ok, data } = await cloudFetch('/api/room');
+    if (status === 401) {
+      cloud.connected = false;
+      cloud.lastError = '通行碼無效，請重新輸入';
+      renderCoupleHud();
+      return false;
+    }
+    if (!ok) throw new Error(data.error || `HTTP ${status}`);
+
+    const members = Array.isArray(data.members) ? data.members : [];
+    cloud.me = members.find((m) => m.id === data.meId) || null;
+    cloud.partner = members.find((m) => m.id !== data.meId) || null;
+    cloud.notes = Array.isArray(data.notes) ? data.notes : [];
+    cloud.unreadNotes = cloud.notes.filter((n) => n.receiverId === data.meId && !n.isRead).length;
+    if (data.partnerRoom && data.partnerRoom.state) {
+      cloud.partnerPetSummary = {
+        petName: data.partnerRoom.petName || '皮卡丘',
+        energy: data.partnerRoom.state.energy,
+        mood: data.partnerRoom.state.mood,
+        hunger: data.partnerRoom.state.hunger,
+        isSleeping: Boolean(data.partnerRoom.state.isSleeping),
+        updatedAt: data.partnerRoom.updatedAt || 0
+      };
+    }
+
+    // Only overwrite local state if cloud has been saved at least once (updatedAt > 0), otherwise push local state up!
+    if (data.room && data.room.updatedAt > 0) {
+      applyCloudRoomState(data.room);
+    } else if (data.room) {
+      cloud.version = data.room.version || 1;
+      cloud.connected = true;
+      await pushCloudSave();
+    }
+
+    cloud.connected = true;
+    cloud.lastSyncedAt = Date.now();
+    renderAll();
+    if (!silent) {
+      const name = cloud.me ? cloud.me.displayName : '你';
+      setDialogue('雲端同步', `已連線：${name}的專屬存檔`, `皮卡！已經同步你的專屬皮卡丘雲端存檔（v${cloud.version}）囉！`);
+    }
+    return true;
+  } catch (err) {
+    cloud.lastError = err.message || '連線失敗';
+    renderCoupleHud();
+    return false;
+  } finally {
+    cloud.syncing = false;
+    renderCoupleHud();
+  }
+}
+
+function scheduleCloudSave() {
+  if (cloud.saveTimer) clearTimeout(cloud.saveTimer);
+  cloud.saveTimer = setTimeout(() => {
+    cloud.saveTimer = null;
+    pushCloudSave();
+  }, 1200);
+}
+
+async function pushCloudSave(careLog = null) {
+  if (!cloud.token || !cloud.connected) return;
+  try {
+    const payload = { expectedVersion: cloud.version, state };
+    if (careLog) payload.careLog = careLog;
+    const { status, ok, data } = await cloudFetch('/api/room', {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+    if (status === 409 && data.latest) {
+      // Newer save exists from another device: adopt version and retry once with current state
+      cloud.version = data.latest.version;
+      const retry = await cloudFetch('/api/room', {
+        method: 'PUT',
+        body: JSON.stringify({ expectedVersion: cloud.version, state, force: true })
+      });
+      if (retry.ok && retry.data.room) {
+        cloud.version = retry.data.room.version;
+        cloud.lastSyncedAt = Date.now();
+      }
+      renderCoupleHud();
+      return;
+    }
+    if (ok && data.room) {
+      cloud.version = data.room.version;
+      cloud.lastSyncedAt = Date.now();
+      cloud.lastError = '';
+      renderCoupleHud();
+    }
+  } catch {
+    // Keep local save safe; next action or heartbeat will retry
+  }
+}
+
+async function runCloudHeartbeat() {
+  if (!cloud.token || !cloud.connected || document.hidden) return;
+  try {
+    const { ok, data } = await cloudFetch('/api/heartbeat', { method: 'POST' });
+    if (!ok) return;
+    cloud.partner = data.partner || cloud.partner;
+    cloud.partnerPetSummary = data.partnerPetSummary || cloud.partnerPetSummary;
+    const prevUnread = cloud.unreadNotes;
+    cloud.unreadNotes = Number(data.unreadNotes) || 0;
+    if (cloud.unreadNotes > prevUnread) {
+      SoundFX.pika();
+      spawnParticle('💌 收到紙條！', 50, 32, '#ff8ba7');
+    }
+    // If another device saved a newer version of our own room, pull it!
+    if (typeof data.roomVersion === 'number' && data.roomVersion > cloud.version && !cloud.saveTimer) {
+      await syncFromCloud({ silent: true });
+      return;
+    }
+    renderCoupleHud();
+  } catch {}
+}
+
+function renderCoupleHud() {
+  if (!els.coupleBtn) return;
+  els.coupleDot.className = 'couple-dot';
+  if (!cloud.token || !cloud.connected) {
+    els.coupleLabel.textContent = cloud.token ? '☁️ 連線中' : '☁️ 登入';
+    els.coupleUnreadBadge.classList.add('hidden');
+    return;
+  }
+  if (cloud.partner && cloud.partner.isOnline) {
+    els.coupleDot.classList.add('partner-online');
+    els.coupleLabel.textContent = `${cloud.partner.avatarEmoji || '💛'} 在線`;
+  } else {
+    els.coupleDot.classList.add('synced');
+    els.coupleLabel.textContent = cloud.me ? `${cloud.me.avatarEmoji || '⚡'} ${cloud.me.displayName}` : '☁️ 已同步';
+  }
+  if (cloud.unreadNotes > 0) {
+    els.coupleUnreadBadge.textContent = cloud.unreadNotes > 9 ? '9+' : String(cloud.unreadNotes);
+    els.coupleUnreadBadge.classList.remove('hidden');
+  } else {
+    els.coupleUnreadBadge.classList.add('hidden');
+  }
+}
+
+function formatRelativeTime(ts) {
+  if (!ts) return '尚未上線';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return '剛剛';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)} 分鐘前`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} 小時前`;
+  return `${Math.floor(diffSec / 86400)} 天前`;
+}
+
+async function openCoupleModal() {
+  if (cloud.token && cloud.connected) {
+    await syncFromCloud({ silent: true });
+    // Mark incoming unread notes as read when opening panel
+    const myId = cloud.me ? cloud.me.id : null;
+    const unreadIncoming = cloud.notes.filter((n) => n.receiverId === myId && !n.isRead);
+    for (const n of unreadIncoming) {
+      cloudFetch(`/api/notes/${n.id}/read`, { method: 'PATCH' }).catch(() => {});
+      n.isRead = true;
+    }
+    cloud.unreadNotes = 0;
+    renderCoupleHud();
+  }
+
+  openModal('☁️ 雲端存檔與情侶互動', (container) => {
+    if (!cloud.token || !cloud.connected) {
+      const card = document.createElement('div');
+      card.className = 'couple-card';
+      card.innerHTML = `
+        <div class="couple-card-title"><span>🔑 登入你的專屬皮卡丘存檔</span></div>
+        <p style="font-size:12.5px;color:#5c4636;margin:0 0 8px;">貼上你的專屬通行碼（或直接點擊專屬連結）就會自動永久記住，你跟女友的皮卡丘存檔完全獨立不互蓋！</p>
+        ${cloud.lastError ? `<p style="font-size:12px;color:#c93b52;margin:0 0 8px;font-weight:700;">⚠️ ${cloud.lastError}</p>` : ''}
+        <div class="couple-input-row">
+          <input class="couple-input" id="coupleTokenInput" type="password" placeholder="貼上專屬通行碼 (pika_...)" />
+          <button class="couple-btn" id="coupleLoginSubmit">連線</button>
+        </div>
+      `;
+      container.appendChild(card);
+      const inp = card.querySelector('#coupleTokenInput');
+      const btn = card.querySelector('#coupleLoginSubmit');
+      btn.addEventListener('click', async () => {
+        const val = (inp.value || '').trim();
+        if (!val) return;
+        cloud.token = val;
+        localStorage.setItem(COUPLE_TOKEN_KEY, val);
+        btn.textContent = '連線中…';
+        const ok = await syncFromCloud({ silent: false });
+        if (ok) {
+          closeModal();
+          openCoupleModal();
+        } else {
+          openCoupleModal();
+        }
+      });
+      return;
+    }
+
+    const meName = cloud.me ? cloud.me.displayName : '我';
+    const partnerName = cloud.partner ? cloud.partner.displayName : '對方';
+    const partnerOnline = cloud.partner && cloud.partner.isOnline;
+
+    // 1. Partner live status & pet summary
+    const partnerCard = document.createElement('div');
+    partnerCard.className = 'couple-card';
+    const pSum = cloud.partnerPetSummary;
+    partnerCard.innerHTML = `
       <div class="couple-card-title">
-        <span>⚡ 本地雙重存檔運作中</span>
-        <span style="font-size:11px;color:#1f9d4c;">✅ 自動儲存</span>
+        <span>${cloud.partner ? cloud.partner.avatarEmoji : '💛'} ${partnerName}的房間</span>
+        <span style="font-size:11px;color:${partnerOnline ? '#1f9d4c' : '#8a7462'};">
+          ${partnerOnline ? '● 正在線' : `上次在線：${formatRelativeTime(cloud.partner && cloud.partner.lastSeenAt)}`}
+        </span>
       </div>
       <div class="couple-partner-stats">
-        <span class="couple-stat-tag">❤️ Lv.${state.level}</span>
-        <span class="couple-stat-tag">🪙 ${state.coins} 幣</span>
-        <span class="couple-stat-tag">📅 第 ${days} 天</span>
-        <span class="couple-stat-tag">🕒 ${formatClock(lastLocalSavedAt)}</span>
+        ${pSum ? `
+          <span class="couple-stat-tag">${pSum.isSleeping ? '🛏️ 鑽被窩熟睡中' : '⚡ 活動中'}</span>
+          <span class="couple-stat-tag">🔋 精神 ${Math.round(pSum.energy)}</span>
+          <span class="couple-stat-tag">💗 心情 ${Math.round(pSum.mood)}</span>
+          <span class="couple-stat-tag">🍰 肚子 ${Math.round(pSum.hunger)}</span>
+        ` : '<span class="couple-stat-tag">尚未同步存檔</span>'}
       </div>
-      <p style="font-size:12px;color:#6d5644;margin:8px 0 0;">已自動寫入瀏覽器 localStorage 與 IndexedDB，完全離線可用（相容 Muse 沙盒）。</p>
     `;
-    container.appendChild(infoCard);
+    container.appendChild(partnerCard);
 
-    const backupCard = document.createElement('div');
-    backupCard.className = 'couple-card';
-    backupCard.innerHTML = `
-      <div class="couple-card-title"><span>📦 備份／轉移存檔</span></div>
-      <p style="font-size:12px;color:#6d5644;margin:0 0 8px;">換手機或清快取前，可複製存檔碼存到記事本，之後貼上就能完整還原皮卡丘！</p>
+    // 2. Couple notes & poke
+    const notesCard = document.createElement('div');
+    notesCard.className = 'couple-card';
+    notesCard.innerHTML = `
+      <div class="couple-card-title">
+        <span>💌 情侶悄悄話紙條</span>
+        <button class="couple-btn pink" id="couplePokeBtn">👉 戳${partnerName}一下</button>
+      </div>
       <div class="couple-input-row">
-        <button class="couple-btn" id="copyBackupCodeBtn">📋 複製存檔碼</button>
-        <button class="couple-btn secondary" id="resetLocalSaveBtn">🔄 重置存檔</button>
+        <input class="couple-input" id="coupleNoteInput" maxlength="200" placeholder="留張小紙條給${partnerName}…" />
+        <button class="couple-btn" id="coupleSendNoteBtn">送出</button>
       </div>
-      <div class="couple-input-row" style="margin-top:10px;">
-        <input class="couple-input" id="restoreBackupInput" placeholder="貼上 PIKA1:... 存檔碼還原" />
-        <button class="couple-btn pink" id="restoreBackupBtn">還原</button>
-      </div>
-      <div id="backupStatusMsg" style="font-size:12px;color:#1f9d4c;margin-top:6px;font-weight:700;"></div>
+      <div class="couple-note-list" id="coupleNoteList"></div>
     `;
-    container.appendChild(backupCard);
+    container.appendChild(notesCard);
 
-    const statusEl = backupCard.querySelector('#backupStatusMsg');
-    backupCard.querySelector('#copyBackupCodeBtn').addEventListener('click', async () => {
-      const code = encodeSaveBackup(state);
-      try {
-        await navigator.clipboard.writeText(code);
-        statusEl.style.color = '#1f9d4c';
-        statusEl.textContent = '✅ 已複製存檔碼到剪貼簿！';
-      } catch {
-        backupCard.querySelector('#restoreBackupInput').value = code;
-        statusEl.style.color = '#8a5a10';
-        statusEl.textContent = '已填入下方輸入框，請手動全選複製！';
+    const listEl = notesCard.querySelector('#coupleNoteList');
+    if (cloud.notes.length === 0) {
+      listEl.innerHTML = '<div style="font-size:12px;color:#8a7462;text-align:center;padding:8px;">還沒有紙條，快留一句悄悄話吧 💛</div>';
+    } else {
+      cloud.notes.slice(0, 15).forEach((n) => {
+        const isFromMe = cloud.me && n.senderId === cloud.me.id;
+        const item = document.createElement('div');
+        item.className = `couple-note-item ${isFromMe ? '' : 'from-partner'}`;
+        item.innerHTML = `
+          <div class="couple-note-meta">
+            <span>${n.emoji || '💌'} ${isFromMe ? meName : partnerName}</span>
+            <span>${formatRelativeTime(n.createdAt)}</span>
+          </div>
+          <div>${n.content.replace(/</g, '&lt;')}</div>
+        `;
+        listEl.appendChild(item);
+      });
+    }
+
+    const sendNote = async (noteType, emoji, content) => {
+      if (!content.trim()) return;
+      const { ok } = await cloudFetch('/api/notes', {
+        method: 'POST',
+        body: JSON.stringify({ noteType, emoji, content: content.trim() })
+      });
+      if (ok) {
+        SoundFX.pika();
+        await syncFromCloud({ silent: true });
+        openCoupleModal();
       }
-      SoundFX.tap();
+    };
+
+    notesCard.querySelector('#couplePokeBtn').addEventListener('click', () => {
+      sendNote('poke', '👉⚡', `${meName}戳了你一下，提醒你來看看皮卡丘！`);
+    });
+    notesCard.querySelector('#coupleSendNoteBtn').addEventListener('click', () => {
+      const val = notesCard.querySelector('#coupleNoteInput').value;
+      sendNote('love_note', '💌', val);
     });
 
-    backupCard.querySelector('#restoreBackupBtn').addEventListener('click', () => {
-      const raw = backupCard.querySelector('#restoreBackupInput').value;
-      try {
-        const parsed = decodeSaveBackup(raw);
-        const def = createDefaultState();
-        state = {
-          ...def,
-          ...parsed,
-          inventory: { ...def.inventory, ...(parsed.inventory || {}) },
-          messes: Array.isArray(parsed.messes) ? parsed.messes : [],
-          gifts: Array.isArray(parsed.gifts) ? parsed.gifts : [],
-          snacks: Array.isArray(parsed.snacks) ? parsed.snacks : [],
-          memories: Array.isArray(parsed.memories) ? parsed.memories : ['first_meet'],
-          diary: Array.isArray(parsed.diary) ? parsed.diary : def.diary,
-          ownedAccessories: Array.isArray(parsed.ownedAccessories) ? parsed.ownedAccessories : ['none']
-        };
-        saveState();
-        if (state.isSleeping) tuckPikachuIntoBed();
-        else hopPikachuOutOfBed();
-        renderAll();
-        SoundFX.win();
-        statusEl.style.color = '#1f9d4c';
-        statusEl.textContent = '🎉 存檔還原成功！';
-      } catch (e) {
-        statusEl.style.color = '#c93b52';
-        statusEl.textContent = '⚠️ ' + (e.message || '無效的存檔碼');
-      }
-    });
+    // 3. My cloud save info & nickname
+    const meCard = document.createElement('div');
+    meCard.className = 'couple-card';
+    meCard.innerHTML = `
+      <div class="couple-card-title">
+        <span>${cloud.me ? cloud.me.avatarEmoji : '⚡'} 我的專屬雲端存檔（v${cloud.version}）</span>
+        <span style="font-size:11px;color:#1f9d4c;">✅ 已連線</span>
+      </div>
+      <div class="couple-input-row">
+        <input class="couple-input" id="coupleNameInput" maxlength="16" value="${meName.replace(/"/g, '&quot;')}" placeholder="修改我的暱稱" />
+        <button class="couple-btn secondary" id="coupleSaveNameBtn">改暱稱</button>
+      </div>
+      <div class="couple-input-row" style="justify-content:space-between;margin-top:10px;">
+        <button class="couple-btn secondary" id="coupleSyncNowBtn">🔄 立刻同步</button>
+        <button class="couple-btn secondary" id="coupleLogoutBtn">切換帳號</button>
+      </div>
+    `;
+    container.appendChild(meCard);
 
-    backupCard.querySelector('#resetLocalSaveBtn').addEventListener('click', () => {
-      if (!confirm('確定要重置皮卡丘的本地存檔重新開始嗎？')) return;
-      state = createDefaultState();
-      hopPikachuOutOfBed();
-      saveState();
-      renderAll();
-      closeModal();
-      setDialogue('皮卡丘', '重新開始', '皮卡丘！新的生活開始囉，請多多指教！');
+    meCard.querySelector('#coupleSaveNameBtn').addEventListener('click', async () => {
+      const nextName = meCard.querySelector('#coupleNameInput').value.trim();
+      if (!nextName) return;
+      await cloudFetch('/api/me', { method: 'PATCH', body: JSON.stringify({ displayName: nextName }) });
+      await syncFromCloud({ silent: true });
+      openCoupleModal();
+    });
+    meCard.querySelector('#coupleSyncNowBtn').addEventListener('click', async () => {
+      await pushCloudSave();
+      await syncFromCloud({ silent: false });
+      openCoupleModal();
+    });
+    meCard.querySelector('#coupleLogoutBtn').addEventListener('click', () => {
+      localStorage.removeItem(COUPLE_TOKEN_KEY);
+      cloud.token = '';
+      cloud.connected = false;
+      cloud.me = null;
+      cloud.partner = null;
+      renderCoupleHud();
+      openCoupleModal();
     });
   });
 }
@@ -835,8 +1085,10 @@ const els = {
   valCollection: document.getElementById('valCollection'),
 
   soundToggleBtn: document.getElementById('soundToggleBtn'),
-  localSaveBtn: document.getElementById('localSaveBtn'),
-  localSaveLabel: document.getElementById('localSaveLabel'),
+  coupleBtn: document.getElementById('coupleBtn'),
+  coupleDot: document.getElementById('coupleDot'),
+  coupleLabel: document.getElementById('coupleLabel'),
+  coupleUnreadBadge: document.getElementById('coupleUnreadBadge'),
   toggleInfoBtn: document.getElementById('toggleInfoBtn'),
   toggleInfoLabel: document.getElementById('toggleInfoLabel'),
   toggleInfoCaret: document.getElementById('toggleInfoCaret'),
@@ -1518,6 +1770,7 @@ function renderAll() {
   els.messPill.classList.toggle('hidden', state.messes.length === 0);
 
   els.soundToggleBtn.textContent = state.soundEnabled ? '🔊' : '🔇';
+  renderCoupleHud();
 
   els.sleepBtnEmoji.textContent = state.isSleeping ? '☀️' : '🛏️';
   els.sleepBtnText.textContent = state.isSleeping ? '開燈叫醒' : '關燈睡覺';
@@ -2651,10 +2904,10 @@ function bindEvents() {
     fetchLiveWeatherForIndex(state.weatherIdx, { announce: true });
   });
 
-  if (els.localSaveBtn) {
-    els.localSaveBtn.addEventListener('click', () => {
+  if (els.coupleBtn) {
+    els.coupleBtn.addEventListener('click', () => {
       SoundFX.tap();
-      openLocalSaveModal();
+      openCoupleModal();
     });
   }
 
@@ -2723,7 +2976,10 @@ function init() {
   fetchLiveWeatherForIndex(state.weatherIdx);
   fetchLiveWeatherForIndex((state.weatherIdx + 1) % WEATHER_LOCATIONS.length);
   setInterval(() => fetchLiveWeatherForIndex(state.weatherIdx, { force: true }), WEATHER_CACHE_TTL_MS);
-  hydrateFromIndexedDBIfNeeded();
+  if (cloud.token) {
+    syncFromCloud({ silent: true });
+  }
+  setInterval(runCloudHeartbeat, 15000);
   applyOfflineProgress();
   requestAnimationFrame(actorFrame);
   setInterval(simulationTick, 1000);
