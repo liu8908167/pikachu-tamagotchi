@@ -38,10 +38,19 @@
 
         <!-- Layer 2.5: Direct Furniture Interaction Hotspots (tap the furniture itself!) -->
         <button class="furniture-hotspot" data-furniture="window" data-label="🗻 看富士山" style="left:15%;top:8%;width:29%;height:36%;" aria-label="走到窗邊看富士山"></button>
-        <button class="furniture-hotspot" data-furniture="bed" data-label="🛏️ 鑽被窩睡覺" style="left:54%;top:39%;width:46%;height:17%;" aria-label="上床睡覺"></button>
-        <button class="furniture-hotspot" data-furniture="cushion" data-label="☀️ 坐墊曬太陽" style="left:10%;top:57.5%;width:23%;height:7.5%;" aria-label="坐到草編坐墊"></button>
-        <button class="furniture-hotspot" data-furniture="mug" data-label="☕ 喝熱可可" style="left:35%;top:60.5%;width:9.5%;height:7%;" aria-label="喝馬克杯熱可可"></button>
+        <button class="furniture-hotspot" data-furniture="tapestry" data-label="🛍️ 商店換裝" style="left:79%;top:12%;width:20%;height:24%;" aria-label="打開商店與換裝"></button>
+        <button class="furniture-hotspot" data-furniture="bed" data-label="🛏️ 鑽被窩睡覺" style="left:54%;top:39%;width:46%;height:17%;" aria-label="上床睡覺或叫醒"></button>
+        <button class="furniture-hotspot" data-furniture="cushion" data-label="🧹 梳毛清潔" style="left:10%;top:57.5%;width:23%;height:7.5%;" aria-label="坐墊梳毛與清潔"></button>
+        <button class="furniture-hotspot" data-furniture="mug" data-label="🍰 餵食零食" style="left:35%;top:60.5%;width:9.5%;height:7%;" aria-label="打開食物選單"></button>
+        <button class="furniture-hotspot" data-furniture="notebook" data-label="📖 日記圖鑑" style="left:41%;top:66.5%;width:18%;height:7%;" aria-label="打開日記與圖鑑"></button>
         <button class="furniture-hotspot" data-furniture="laptop" data-label="💻 開始工作" style="left:49%;top:54.5%;width:28%;height:11.5%;" aria-label="用筆電工作"></button>
+        <button class="furniture-hotspot" data-furniture="pillow" data-label="🎮 玩小遊戲" style="left:1%;top:79%;width:28%;height:13%;" aria-label="打開小遊戲"></button>
+
+        <!-- Physical Parked Porygon Ride-On Car (tap to ride out on an adventure!) -->
+        <button class="room-object porygon-car-obj" id="porygonCarObj" data-furniture="porygon_car" data-label="🚗 騎多邊獸兜風" aria-label="騎多邊獸車出門晃晃">
+          <span class="porygon-car-shadow"></span>
+          <img class="porygon-car-img" src="assets/porygon-car.png?v=1" alt="多邊獸車" draggable="false" />
+        </button>
 
         <!-- Layer 3: Living Autonomous 2.5D Pikachu Actor -->
         <div class="pikachu-actor depth-back" id="pikachuActor" role="button" tabindex="0" aria-label="互動：皮卡丘">
@@ -75,16 +84,35 @@
       <!-- Floating Particles / Feedback Layer -->
       <div class="fx-layer" id="fxLayer"></div>
 
-      <!-- Walk / Outing Banner -->
+      <!-- Animated Porygon-Car Road-Trip Outing Scene -->
       <div class="outing-overlay hidden" id="outingOverlay">
-        <div class="outing-card">
-          <div class="outing-icon">🚶⚡</div>
-          <div class="outing-title">皮卡丘出門散步探險中...</div>
-          <div class="outing-sub" id="outingSub">正在富士山下的小路尋找樹果</div>
+        <div class="outing-card porygon-outing-card">
+          <div class="ride-stage">
+            <div class="ride-sky">
+              <span class="ride-cloud c1">☁️</span>
+              <span class="ride-cloud c2">☁️</span>
+              <span class="ride-fuji">🗻</span>
+            </div>
+            <div class="ride-scenery">
+              <div class="ride-trees-track">
+                <span>🌸</span><span>🌲</span><span>🏠</span><span>🌳</span><span>🌸</span><span>🌲</span><span>🏠</span><span>🌳</span>
+              </div>
+            </div>
+            <div class="ride-road">
+              <div class="ride-road-dashes"></div>
+            </div>
+            <div class="ride-rider-wrap">
+              <span class="ride-puff p1">💨</span>
+              <span class="ride-puff p2">✨</span>
+              <img class="ride-rider-img" src="assets/pika-porygon-ride.png?v=1" alt="皮卡丘騎多邊獸車兜風中" draggable="false" />
+            </div>
+          </div>
+          <div class="outing-title">🚗 皮卡丘騎多邊獸出門兜風中！</div>
+          <div class="outing-sub" id="outingSub">正騎著多邊獸車沿著富士山小路兜風</div>
           <div class="outing-bar-wrap">
             <div class="outing-bar-fill" id="outingBarFill"></div>
           </div>
-          <div class="outing-timer" id="outingTimer">剩餘 18 秒</div>
+          <div class="outing-timer" id="outingTimer">剩餘 16 秒</div>
         </div>
       </div>
     </div>
@@ -218,59 +246,9 @@
         <div class="dialogue-header">
           <strong class="speaker-name" id="speakerName">皮卡丘</strong>
           <span class="speaker-says">說：</span>
-          <span class="speaker-hint" id="speakerHint">點擊房間地板可以呼喚我過來喔！</span>
+          <span class="speaker-hint" id="speakerHint">直接點擊房間裡的物件或地板互動喔！</span>
         </div>
-        <p class="dialogue-text" id="dialogueText">皮卡皮！我在房間裡自由逛逛中～你也可以丟零食在地上讓我跑過去吃！</p>
-      </div>
-
-      <!-- Expandable Room Action Dock -->
-      <div class="action-dock glass-card" id="actionDock">
-        <div class="dock-header" id="dockHeader">
-          <div class="dock-title-group">
-            <span class="dock-icon">🎮</span>
-            <span class="dock-title">房間按鍵</span>
-            <span class="urgent-dot hidden" id="dockUrgentDot"></span>
-          </div>
-          <button class="pill-btn" id="toggleDockBtn">
-            <span id="toggleDockLabel">展開按鍵</span>
-            <span class="caret" id="toggleDockCaret">▴</span>
-          </button>
-        </div>
-
-        <div class="dock-grid hidden" id="dockGrid">
-          <button class="action-btn" data-action="feed">
-            <span class="btn-emoji">🍰</span>
-            <span class="btn-text">丟零食</span>
-          </button>
-          <button class="action-btn" data-action="sleep" id="sleepActionBtn">
-            <span class="btn-emoji" id="sleepBtnEmoji">🛏️</span>
-            <span class="btn-text" id="sleepBtnText">關燈睡覺</span>
-          </button>
-          <button class="action-btn" data-action="clean">
-            <span class="btn-emoji">🧹</span>
-            <span class="btn-text">清潔</span>
-          </button>
-          <button class="action-btn" data-action="care">
-            <span class="btn-emoji">💊</span>
-            <span class="btn-text">照顧</span>
-          </button>
-          <button class="action-btn" data-action="games">
-            <span class="btn-emoji">🎮</span>
-            <span class="btn-text">小遊戲</span>
-          </button>
-          <button class="action-btn" data-action="walk">
-            <span class="btn-emoji">🚶</span>
-            <span class="btn-text">出門散步</span>
-          </button>
-          <button class="action-btn" data-action="shop">
-            <span class="btn-emoji">🛍️</span>
-            <span class="btn-text">商店換裝</span>
-          </button>
-          <button class="action-btn" data-action="diary">
-            <span class="btn-emoji">📖</span>
-            <span class="btn-text">日記圖鑑</span>
-          </button>
-        </div>
+        <p class="dialogue-text" id="dialogueText">皮卡皮！點多邊獸車騎車兜風、點床睡覺、點筆電工作、點馬克杯餵零食喔！</p>
       </div>
     </section>
 

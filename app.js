@@ -1056,6 +1056,7 @@ const els = {
   outingSub: document.getElementById('outingSub'),
   outingBarFill: document.getElementById('outingBarFill'),
   outingTimer: document.getElementById('outingTimer'),
+  porygonCarObj: document.getElementById('porygonCarObj'),
 
   weatherBtn: document.getElementById('weatherBtn'),
   weatherIcon: document.getElementById('weatherIcon'),
@@ -1581,11 +1582,35 @@ function handleFurnitureTap(furniture, btn) {
 
   if (furniture === 'bed') {
     if (state.isSleeping) {
-      spawnParticle('💤 噓～', BED_TUCK.x, BED_TUCK.y - 8, '#e8e3ff');
-      setDialogue('皮卡丘', '熟睡中', '噓～皮卡丘在被窩裡睡得正香，點地板或「開燈叫醒」可以叫他起床。');
+      setSleepMode(false, true);
       return;
     }
     setSleepMode(true, true);
+    return;
+  }
+
+  if (furniture === 'porygon_car') {
+    if (state.isSleeping) {
+      setDialogue('皮卡丘', '睡覺中', '皮卡……我還在被窩裡睡覺呢，先點床叫醒我再去騎多邊獸車吧！');
+      return;
+    }
+    if (state.isSick) {
+      setDialogue('皮卡丘', '生病中', '皮卡……現在發燒不太能吹風，先點我給我吃藥康復再兜風吧！');
+      return;
+    }
+    if (state.energy < 20) {
+      setDialogue('皮卡丘', '沒力氣騎車', '皮卡……現在精神不夠（需要至少 20），先點床睡一覺再騎多邊獸車出門吧！');
+      return;
+    }
+    if (state.hunger < 16) {
+      setDialogue('皮卡丘', '肚子太餓了', '皮卡……肚子咕嚕咕嚕叫（需要至少 16），先點馬克杯餵我吃點零食再出門兜風吧！');
+      return;
+    }
+    walkToCoords(26, 75, {
+      speed: 22,
+      thought: '🚗 上車兜風囉！',
+      onArrive: () => startOuting()
+    });
     return;
   }
 
@@ -1599,14 +1624,29 @@ function handleFurnitureTap(furniture, btn) {
   }
 
   if (furniture === 'mug') {
-    drinkCocoaAtDesk();
+    openFoodModal();
+    return;
+  }
+
+  if (furniture === 'notebook') {
+    openDiaryModal('diary');
+    return;
+  }
+
+  if (furniture === 'tapestry') {
+    openShopModal('food');
+    return;
+  }
+
+  if (furniture === 'pillow') {
+    openMiniGamesMenu();
     return;
   }
 
   wakeIfSleepingForAction();
   if (furniture === 'cushion') {
-    sendPikachuTo('woven_cushion', '☀️ 坐墊曬太陽', () => {
-      celebratePose(1600);
+    sendPikachuTo('woven_cushion', '🧹 梳毛清潔！', () => {
+      performCleanRoom();
       actor.nextThinkAt = Date.now() + 6500;
     });
   } else if (furniture === 'window') {
@@ -1618,17 +1658,17 @@ function handleFurnitureTap(furniture, btn) {
 }
 
 function clearFurnitureHints() {
-  document.querySelectorAll('.furniture-hotspot.show-hint').forEach((el) => el.classList.remove('show-hint'));
+  document.querySelectorAll('.furniture-hotspot.show-hint, .porygon-car-obj.show-hint').forEach((el) => el.classList.remove('show-hint'));
 }
 
 function showFurnitureHintsOnce() {
   try {
-    if (localStorage.getItem(FURNITURE_HINT_KEY)) return;
-    localStorage.setItem(FURNITURE_HINT_KEY, '1');
+    if (localStorage.getItem('pika_furniture_hint_v2')) return;
+    localStorage.setItem('pika_furniture_hint_v2', '1');
   } catch {}
-  document.querySelectorAll('.furniture-hotspot').forEach((el) => el.classList.add('show-hint'));
-  setDialogue('小提示', '直接點家具就能互動', '點「床」鑑被窩睡覺、點「筆電」開始工作、點「馬克杯」喝熱可可，點窗戶看富士山！');
-  setTimeout(clearFurnitureHints, 5000);
+  document.querySelectorAll('.furniture-hotspot, .porygon-car-obj').forEach((el) => el.classList.add('show-hint'));
+  setDialogue('小提示', '直接點擊房間裡的實體物件！', '點「多邊獸車」騎車兜風、點「床」睡覺／叫醒、點「筆電」工作、點「馬克杯」餵零食、點「筆記本」看日記、點「抱枕」玩遊戲！');
+  setTimeout(clearFurnitureHints, 5500);
 }
 
 function handleFloorTap(evt) {
@@ -1685,9 +1725,7 @@ function handleFloorTap(evt) {
 
 /* ---------- Physical Tossed Snacks (Pikachu runs over to eat!) ---------- */
 function collapseDock() {
-  els.dockGrid.classList.add('hidden');
-  els.toggleDockLabel.textContent = '展開按鍵';
-  els.toggleDockCaret.textContent = '▴';
+  // Action dock removed in favor of direct physical room object interactions
 }
 
 function dropSnackInRoom(foodObj) {
@@ -1925,16 +1963,8 @@ function renderAll() {
   els.soundToggleBtn.textContent = state.soundEnabled ? '🔊' : '🔇';
   renderCoupleHud();
 
-  els.sleepBtnEmoji.textContent = state.isSleeping ? '☀️' : '🛏️';
-  els.sleepBtnText.textContent = state.isSleeping ? '開燈叫醒' : '關燈睡覺';
-  els.sleepActionBtn.classList.toggle('active-state', state.isSleeping);
-
-  document.querySelector('[data-action="feed"]')?.classList.toggle('needs-attention', state.hunger <= 25);
-  document.querySelector('[data-action="clean"]')?.classList.toggle('needs-attention', state.messes.length > 0 || state.hygiene <= 35);
-  document.querySelector('[data-action="care"]')?.classList.toggle('needs-attention', state.isSick);
-
-  const needsDockDot = state.isSick || state.hunger <= 25 || state.messes.length > 0 || state.energy <= 20;
-  els.dockUrgentDot.classList.toggle('hidden', !needsDockDot);
+  const bedHotspot = document.querySelector('[data-furniture="bed"]');
+  if (bedHotspot) bedHotspot.dataset.label = state.isSleeping ? '☀️ 開燈叫醒' : '🛏️ 鑽被窩睡覺';
 
   if (state.pendingEventId) {
     const ev = RANDOM_EVENTS.find((e) => e.id === state.pendingEventId);
@@ -1957,12 +1987,16 @@ function renderAll() {
 
 function renderOutingState() {
   const now = Date.now();
-  if (state.outingEndAt > now) {
+  const isOut = state.outingEndAt > now;
+  if (els.porygonCarObj) {
+    els.porygonCarObj.classList.toggle('is-out-riding', isOut);
+  }
+  if (isOut) {
     const remainMs = state.outingEndAt - now;
-    const totalMs = 18000;
+    const totalMs = 16000;
     const pct = clamp(((totalMs - remainMs) / totalMs) * 100, 0, 100);
     els.outingOverlay.classList.remove('hidden');
-    els.outingSub.textContent = state.outingPlace || '正在富士山下的小路尋找樹果';
+    els.outingSub.textContent = state.outingPlace || '正騎著多邊獸車沿著富士山小路兜風';
     els.outingBarFill.style.width = `${pct}%`;
     els.outingTimer.textContent = `剩餘 ${Math.ceil(remainMs / 1000)} 秒`;
   } else if (state.outingEndAt > 0) {
@@ -2124,51 +2158,70 @@ function performCare() {
 function startOuting() {
   if (state.outingEndAt > Date.now()) return;
   if (state.isSleeping) {
-    setDialogue('皮卡丘', '睡覺中', '皮卡……我還在睡覺呢，先按「開燈叫醒」再出門散步吧！');
+    setDialogue('皮卡丘', '睡覺中', '皮卡……我還在睡覺呢，先點床叫醒我再去騎多邊獸車吧！');
     return;
   }
   if (state.isSick) {
-    setDialogue('皮卡丘', '生病中', '皮卡……現在發燒不太能吹風，先按「照顧」讓我康復吧！');
+    setDialogue('皮卡丘', '生病中', '皮卡……現在發燒不太能吹風，先點我給我吃藥康復吧！');
     return;
   }
   if (state.energy < 20) {
-    setDialogue('皮卡丘', '沒力氣出門', '皮卡……現在太累了，先睡一覺或喝熱可可再出去散步吧！');
+    setDialogue('皮卡丘', '沒力氣騎車', '皮卡……現在太累了，先點床睡一覺再騎多邊獸出門吧！');
+    return;
+  }
+  if (state.hunger < 16) {
+    setDialogue('皮卡丘', '肚子太餓了', '皮卡……肚子餓到騎不動了，先點馬克杯餵我吃點東西吧！');
     return;
   }
   const places = [
-    '正在富士山下的櫻花小徑散步',
-    '正在河口湖畔撿閃亮的小石頭',
-    '正在鎮上點心店逛街尋寶',
-    '正在森林裡尋找甜滋滋的樹果'
+    '騎著多邊獸車在富士山櫻花小路飆風中！',
+    '騎著多邊獸車沿著河口湖畔吹風兜風～',
+    '騎著多邊獸車去聖誕市集逛街尋寶！',
+    '騎著多邊獸車在林間小道尋找甜滋滋的樹果！'
   ];
   state.outingPlace = places[Math.floor(Math.random() * places.length)];
-  state.outingEndAt = Date.now() + 18000;
-  applyDeltas(state, { energy: -14, hunger: -10 });
+  state.outingEndAt = Date.now() + 16000;
+  applyDeltas(state, { energy: -15, hunger: -12 });
   SoundFX.pika();
-  addDiary(`皮卡丘戴著小帽子出門散步了（${state.outingPlace}）。`);
-  setDialogue('皮卡丘', '出門探險去！', '皮卡皮卡！我去富士山附近逛一圈，等一下帶伴手禮回來給你喔！');
+  addDiary(`皮卡丘跳上多邊獸車出門兜風了（精神 -15、肚子 -12）。`);
+  setDialogue('皮卡丘', '騎多邊獸出門啦！', '皮卡皮卡！我騎多邊獸車出去晃一圈，等一下回來看看有沒有撿到好東西喔！');
   saveState();
   renderAll();
 }
 
 function completeOuting() {
   state.outingEndAt = 0;
-  const rewardCoins = 30 + Math.floor(Math.random() * 26);
-  const foodKeys = Object.keys(state.inventory);
-  const foundFoodId = foodKeys[Math.floor(Math.random() * foodKeys.length)];
-  const foodObj = FOODS.find((f) => f.id === foundFoodId);
-  state.inventory[foundFoodId] = (state.inventory[foundFoodId] || 0) + 1;
-
-  applyDeltas(state, { mood: 18, bond: 15, coins: rewardCoins });
+  const roll = Math.random();
+  actor.x = 28;
+  actor.y = 78;
   unlockMemory(state, 'fuji_walk');
-  SoundFX.win();
-  actor.x = 55;
-  actor.y = 88;
-  celebratePose(3200);
-  showThought('🗻 我回來啦！', 3400);
-  addDiary(`散步平安回來！帶回了 ${rewardCoins} 皮卡幣與 ${foodObj.emoji} ${foodObj.name}！`);
-  setDialogue('皮卡丘', '散步回來了！', `皮卡丘～🗻 我回來了！路上撿到 ${rewardCoins} 枚皮卡幣，還帶了 ${foodObj.emoji} ${foodObj.name} 要跟你分享！`);
-  spawnParticle(`+${rewardCoins}🪙 ${foodObj.emoji}`, 55, 76, '#ffe678');
+
+  if (roll < 0.18) {
+    // Pure breezy joyride (mood & bond boost, no item drop)
+    applyDeltas(state, { mood: 16, bond: 10 });
+    SoundFX.pika();
+    celebratePose(2600);
+    showThought('🚗 吹風好爽！', 3200);
+    addDiary('騎多邊獸車兜風平安回來！雖然沒撿到寶物，但心情變得超好！');
+    setDialogue('皮卡丘', '兜風回來了！', '皮卡～🚗 騎多邊獸吹風超舒服的！雖然今天沒撿到東西，但整隻超開心！');
+    spawnParticle('🚗 心情 +16', 28, 66, '#ffd2e5');
+  } else {
+    // Lucky treasure reward (jackpot 20% chance for double coins!)
+    const isJackpot = roll > 0.82;
+    const rewardCoins = (isJackpot ? 50 : 25) + Math.floor(Math.random() * 21);
+    const foodKeys = Object.keys(state.inventory);
+    const foundFoodId = foodKeys[Math.floor(Math.random() * foodKeys.length)];
+    const foodObj = FOODS.find((f) => f.id === foundFoodId);
+    state.inventory[foundFoodId] = (state.inventory[foundFoodId] || 0) + 1;
+
+    applyDeltas(state, { mood: 18, bond: 14, coins: rewardCoins });
+    SoundFX.win();
+    celebratePose(3200);
+    showThought(isJackpot ? '🎉 大豐收！' : '🚗 我回來啦！', 3400);
+    addDiary(`騎多邊獸兜風平安回來！帶回了 ${rewardCoins} 皮卡幣與 ${foodObj.emoji} ${foodObj.name}！`);
+    setDialogue('皮卡丘', isJackpot ? '兜風大豐收！' : '騎車回來了！', `皮卡丘～🚗 多邊獸兜風超好玩！路上撿到 ${rewardCoins} 枚皮卡幣，還帶了 ${foodObj.emoji} ${foodObj.name} 回來喔！`);
+    spawnParticle(`+${rewardCoins}🪙 ${foodObj.emoji}`, 28, 66, '#ffe678');
+  }
   saveState();
   renderAll();
 }
@@ -3034,26 +3087,26 @@ function startWeatherCanvas() {
 /* ---------- Event Listeners & Boot ---------- */
 function bindEvents() {
   els.floorHitLayer.addEventListener('click', handleFloorTap);
-  document.querySelectorAll('.furniture-hotspot').forEach((btn) => {
+  document.querySelectorAll('.furniture-hotspot, .porygon-car-obj').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       handleFurnitureTap(btn.dataset.furniture, btn);
     });
   });
-  els.pikachuActor.addEventListener('click', handlePikachuClick);
+  els.pikachuActor.addEventListener('click', (e) => {
+    if (state.isSick) {
+      e.stopPropagation();
+      performCare();
+      return;
+    }
+    handlePikachuClick(e);
+  });
 
   els.toggleInfoBtn.addEventListener('click', () => {
     SoundFX.tap();
     const isHidden = els.hudExpanded.classList.toggle('hidden');
     els.toggleInfoLabel.textContent = isHidden ? '展開資訊' : '收合資訊';
     els.toggleInfoCaret.textContent = isHidden ? '▾' : '▴';
-  });
-
-  els.toggleDockBtn.addEventListener('click', () => {
-    SoundFX.tap();
-    const isHidden = els.dockGrid.classList.toggle('hidden');
-    els.toggleDockLabel.textContent = isHidden ? '展開按鍵' : '收合按鍵';
-    els.toggleDockCaret.textContent = isHidden ? '▴' : '▾';
   });
 
   els.weatherBtn.addEventListener('click', () => {
